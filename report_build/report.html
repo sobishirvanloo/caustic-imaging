@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>تحلیل مخزن fast_caustic_design</title>
+<style>
+@font-face{font-family:"Vazir";src:url("assets/vazir/Vazirmatn-Light.woff2") format("woff2");font-weight:300;}
+@font-face{font-family:"Vazir";src:url("assets/vazir/Vazirmatn-Regular.woff2") format("woff2");font-weight:400;}
+@font-face{font-family:"Vazir";src:url("assets/vazir/Vazirmatn-Medium.woff2") format("woff2");font-weight:500;}
+@font-face{font-family:"Vazir";src:url("assets/vazir/Vazirmatn-Bold.woff2") format("woff2");font-weight:700;}
+@page{size:A4;margin:16mm 14mm 15mm 14mm;}
+html{-webkit-print-color-adjust:exact;}
+body{font-family:"Vazir",sans-serif;font-size:10.1pt;line-height:1.95;text-align:justify;
+     color:#1a1a1a;direction:rtl;unicode-bidi:embed;}
+p{margin:0 0 6pt 0;}
+b,strong{color:#0d2f30;font-weight:700;}
+a{color:#1F6F6B;text-decoration:none;}
+
+h1{font-size:20pt;line-height:1.5;color:#0F3D3E;margin:0 0 6pt 0;font-weight:700;}
+h2{font-size:14pt;color:#0F3D3E;margin:22pt 0 8pt 0;padding:6pt 10pt 6pt 0;
+   border-right:5pt solid #1F6F6B;background:#f2f7f6;font-weight:700;
+   break-after:avoid;page-break-after:avoid;}
+h3{font-size:11.6pt;color:#1F6F6B;margin:16pt 0 6pt 0;padding-right:8pt;
+   border-right:3pt solid #9fc3c0;font-weight:700;break-after:avoid;page-break-after:avoid;}
+h4{font-size:10.4pt;color:#245c58;margin:11pt 0 4pt 0;font-weight:700;
+   break-after:avoid;page-break-after:avoid;}
+
+ul,ol{margin:0 0 7pt 0;padding-right:18pt;padding-left:0;}
+li{margin-bottom:3pt;}
+
+/* --- کد: همیشه چپ‌به‌راست --- */
+pre{direction:ltr;text-align:left;font-family:"DejaVu Sans Mono",monospace;font-size:7.7pt;
+    line-height:1.42;background:#f8f8f5;border:0.6pt solid #d8d8d0;border-right:3pt solid #b9c9c7;
+    border-radius:2pt;padding:6pt 8pt;margin:7pt 0;white-space:pre-wrap;
+    word-wrap:break-word;unicode-bidi:embed;break-inside:avoid;}
+pre.code-bash,pre.code-sh{background:#f6f8f7;}
+code{font-family:"DejaVu Sans Mono",monospace;font-size:8.7pt;background:#f0f1ec;
+     padding:0 2.5pt;border-radius:2pt;direction:ltr;unicode-bidi:embed;white-space:pre-wrap;}
+
+/* --- جدول --- */
+table.t{border-collapse:collapse;width:100%;font-size:8.5pt;margin:8pt 0 11pt 0;
+        direction:rtl;break-inside:auto;}
+table.t th,table.t td{border:0.6pt solid #9bb3b1;padding:3pt 4pt;text-align:right;
+        vertical-align:top;line-height:1.6;}
+table.t th{background:#e6efee;font-weight:700;color:#0F3D3E;text-align:center;}
+table.t td.idcol{text-align:center;font-weight:700;white-space:nowrap;}
+table.t tr:nth-child(even) td{background:#fafafa;}
+table.t tr{break-inside:avoid;}
+table.t code{font-size:8pt;}
+
+/* --- نقل‌قول / جعبه --- */
+.quote{background:#f4f6f9;border-right:4pt solid #3B6EA5;padding:7pt 10pt;margin:9pt 0;
+       font-size:9.8pt;break-inside:avoid;}
+p.lead{font-size:10.4pt;}
+
+/* --- جلد --- */
+.cover{text-align:center;page-break-after:always;padding-top:34mm;}
+.cover .kicker{font-size:10pt;color:#1F6F6B;letter-spacing:.5pt;margin-bottom:12mm;font-weight:500;}
+.cover h1{font-size:23pt;line-height:1.5;border:none;background:none;}
+.cover .sub{font-size:12.5pt;color:#2b2b2b;margin:7mm 0 2mm 0;line-height:1.8;}
+.cover .sub2{font-size:10.6pt;color:#3c3c3c;margin-top:9mm;}
+.cover .meta{font-size:9.4pt;color:#666;margin-top:24mm;line-height:2.1;}
+.cover .rule{width:52mm;height:2pt;background:#1F6F6B;margin:8mm auto;}
+
+/* --- فهرست --- */
+.toc{page-break-after:always;}
+.toc-h{font-size:16pt;color:#0F3D3E;font-weight:700;margin-bottom:9mm;
+       border-bottom:1pt solid #cfd8d6;padding-bottom:4pt;}
+.toc .te{margin:0 0 5pt 0;font-size:10pt;line-height:1.5;}
+.toc .te3{margin-right:16pt;font-size:9.2pt;color:#3b3b3b;}
+hr{border:none;border-top:0.6pt solid #cfd8d6;margin:11pt 0;}
+</style>
+</head>
+<body>
+<div class="cover">
+<div class="kicker">تحلیل مخزن کد — سند فنی</div>
+<h1>تحلیل مخزن fast_caustic_design</h1>
+<div class="rule"></div>
+<div class="sub">طراحی سریع سطوح کاستیک با نگاشت حمل‌ونقل بهینه</div>
+<div class="sub sub2">بررسی ساختار کد، زنجیرهٔ پردازش، الگوریتم‌ها و محدودیت‌ها</div>
+<div class="meta">مخزن: github.com/dylanmsu/fast_caustic_design<br>زبان: ++C (استاندارد ۱۷) — کامپایل با CMake<br>آخرین فعالیت مخزن: می ۲۰۲۶</div>
+</div>
+<div class="toc">
+<div class="toc-h">فهرست</div>
+<div class="te"><a href="#s1"><b>۱. این مخزن چیست</b></a></div>
+<div class="te"><a href="#s3"><b>۲. ساختار مخزن و اندازهٔ کد</b></a></div>
+<div class="te"><a href="#s5"><b>۳. زنجیرهٔ پردازش؛ نمای کلی</b></a></div>
+<div class="te"><a href="#s6"><b>۴. گام ۱ — حل حمل‌ونقل بهینه در otlib</b></a></div>
+<div class="te te3"><a href="#s7">۴.۱ صورت‌بندی مسئله</a></div>
+<div class="te te3"><a href="#s8">۴.۲ ساختار حل‌کننده</a></div>
+<div class="te te3"><a href="#s9">۴.۳ شتاب‌دهی‌ها</a></div>
+<div class="te te3"><a href="#s10">۴.۴ از نقشه به حرکت نقاط</a></div>
+<div class="te"><a href="#s11"><b>۵. گام ۲ — از مسیر پرتو به نرمال هدف</b></a></div>
+<div class="te"><a href="#s12"><b>۶. گام ۳ — ادغام نرمال با Ceres</b></a></div>
+<div class="te"><a href="#s14"><b>۷. گام ۴ — ساخت مدل صلب و صدور OBJ</b></a></div>
+<div class="te"><a href="#s15"><b>۸. رابط خط فرمان</b></a></div>
+<div class="te"><a href="#s17"><b>۹. جزئیات پیاده‌سازی که ارزش دانستن دارند</b></a></div>
+<div class="te"><a href="#s18"><b>۱۰. محدودیت‌ها و نکاتی که در کد به چشم می‌خورد</b></a></div>
+<div class="te"><a href="#s19"><b>۱۱. ساخت و وابستگی‌ها</b></a></div>
+<div class="te"><a href="#s21"><b>۱۲. جمع‌بندی</b></a></div>
+<div class="te"><a href="#s22"><b>۱۳. مراجع</b></a></div>
+</div>
+<h2 id="s1">۱. این مخزن چیست</h2>
+<p class=""><code>fast_caustic_design</code> یک نمونهٔ متن‌باز اولیه (prototype) برای <strong>طراحی لنزهای صفحهٔ فریم‌فرم</strong> است. کاری که این برنامه می‌کند این است: تصویری را به‌عنوان «الگوی هدف» می‌گیرد و سطح یک قطعهٔ اپتیکی را طوری طراحی می‌کند که نورِ یکنواختِ فرودی پس از عبور از آن سطح، الگویی نزدیک به تصویر هدف را روی صفحهٔ تصویر بسازد. خروجی نهایی یک فایل مدل سه‌بعدی در قالب <code>.obj</code> است که هم برای چاپ سه‌بعدی و هم برای وارد کردن در شبیه‌سازهای اپتیکی (مثل بلندر یا نرم‌افزارهای رِی‌تریسینگ) قابل استفاده است.</p>
+<p class="">نکتهٔ مهمی که خود مخزن در ابتدای README اعلام می‌کند: این کد <strong>یک نمونهٔ اولیه با محدودیت‌های قابل‌توجه</strong> است و نسخهٔ تجاری بازنویسی‌شده‌ای در حال توسعه است که شکل‌های عمومی و منابع نوری نقطه‌ای نزدیک را هم پشتیبانی می‌کند. بنابراین باید آن را یک نمونهٔ پژوهشی/نمایشی در نظر گرفت، نه یک ابزار تولیدی بالغ.</p>
+<table class="t">
+<thead><tr><th>ویژگی</th><th>مقدار</th></tr></thead>
+<tbody>
+<tr><td class="idcol">زبان</td><td>++C (استاندارد ۱۷)</td></tr>
+<tr><td class="idcol">سیستم ساخت</td><td>CMake ۳.۲ یا بالاتر</td></tr>
+<tr><td class="idcol">مجوز هسته</td><td>GPL v3</td></tr>
+<tr><td class="idcol">مجوز کتابخانهٔ otlib</td><td>MPL ۲.۰</td></tr>
+<tr><td class="idcol">حجم کد (بدون کتابخانه‌های بیرونی)</td><td>حدود ۱۱ هزار خط در ۳۸ فایل</td></tr>
+<tr><td class="idcol">وابستگی حیاتی</td><td>Ceres Solver (اجباری)</td></tr>
+</tbody></table>
+<h2 id="s3">۲. ساختار مخزن و اندازهٔ کد</h2>
+<p class="">کد به سه لایهٔ روشن تقسیم شده است: یک کتابخانهٔ حمل‌ونقل بهینه، ابزارهای مشترک اپلیکیشن، و هستهٔ طراحی کاستیک.</p>
+<table class="t">
+<thead><tr><th>مسیر</th><th>نقش</th></tr></thead>
+<tbody>
+<tr><td class="idcol"><code>otlib/</code></td><td>حل‌کنندهٔ حمل‌ونقل بهینه روی شبکهٔ دوبعدی (بر پایهٔ کار Nader و Guennebaud)</td></tr>
+<tr><td class="idcol"><code>otlib/surface_mesh/</code></td><td>ساختار دادهٔ مش سطحی (کتابخانهٔ Surface_mesh)</td></tr>
+<tr><td class="idcol"><code>otlib/utils/</code></td><td>درخت مرزی دوبعدی، ریسترایزر، توابع کمکی مش</td></tr>
+<tr><td class="idcol"><code>apps/caustic_design.cpp</code></td><td>برنامهٔ اصلی؛ زنجیرهٔ کامل طراحی لنز</td></tr>
+<tr><td class="idcol"><code>apps/normal_integration/</code></td><td>ادغام نرمال با Ceres؛ مش و لاپلاسین گسسته</td></tr>
+<tr><td class="idcol"><code>apps/common/</code></td><td>بارگذاری تصویر، تجزیهٔ ورودی خط فرمان، توابع تحلیلی</td></tr>
+<tr><td class="idcol"><code>extern/eigen</code></td><td>زیرماژول گیت Eigen (در کلون پیش‌فرض خالی است)</td></tr>
+<tr><td class="idcol"><code>extern/CImg</code></td><td>کتابخانهٔ تک‌هدر CImg برای ورود/خروج تصویر</td></tr>
+<tr><td class="idcol"><code>data/</code></td><td>تصاویر نمونه (حلقه، اینشتین، جولیا) و نتایج شبیه‌سازی</td></tr>
+</tbody></table>
+<p class="">فایل‌های سنگین‌وزن مخزن از نظر منطق برنامه سه تا هستند: <code>Surface_mesh.cpp</code> (کتابخانهٔ مش)، <code>costFunctor.h</code> (توابع هزینهٔ Ceres) و <code>otsolver_2dgrid.cpp</code> (حل‌کنندهٔ حمل‌ونقل). بقیهٔ فایل‌ها کوتاه و خوانا هستند.</p>
+<h2 id="s5">۳. زنجیرهٔ پردازش؛ نمای کلی</h2>
+<p class="">کل برنامه در <code>apps/caustic_design.cpp</code> حدود ۷۰۰ خط است و هفت گام پشت‌سرهم دارد:</p>
+<ol><li>بارگذاری تصویر هدف (و به‌صورت اختیاری تصویر منبع) به‌شکل یک ماتریس چگالی.</li><li>ساخت مش شبکه‌ای مثلثی به‌عنوان سطح پارامتری که بعداً تغییرشکل می‌دهد.</li><li>حل مسئلهٔ حمل‌ونقل بهینه برای به‌دست آوردن نگاشتی که می‌گوید نور هر نقطهٔ سطح باید کجا فرود بیاید.</li><li>اعمال نگاشت وارون روی مختصات رأس‌های مش؛ نتیجه یک ابر نقطه در صفحهٔ تصویر است.</li><li>تبدیل آن نقاط به نرمال‌های هدفِ سطح، از راه قانون اسنل وارون.</li><li>ادغام نرمال: تنظیم موقعیت رأس‌ها تا نرمال‌های هندسی مش با نرمال‌های هدف هم‌خوان شوند.</li><li>صدور مدل نهایی به‌صورت حجم صلب با ضخامت معین.</li></ol>
+<p class="">نکتهٔ مفهومی مهمی که README هم روی آن تأکید می‌کند: استفاده از حمل‌ونقل بهینه فقط برای «کم‌کردن نوسان سطح» نیست. بر پایهٔ قضیهٔ برنیه، نقشهٔ بهینهٔ مربعی در شرایط مناسب گرادیان یک پتانسیل محدب است؛ این ویژگی در تقریب زاویهٔ کوچک به انتگرال‌پذیری میدان نرمال کمک می‌کند. اما ترکیب دو نقشهٔ این برنامه لزوماً بهینهٔ دقیق نیست و بهینگیِ نقشه به‌تنهایی برای ساخت سطحِ شکست در فاصلهٔ محدود کافی نیست؛ تحلیل دقیق‌تر در فایل <code>physics.pdf</code> آمده است.</p>
+<h2 id="s6">۴. گام ۱ — حل حمل‌ونقل بهینه در otlib</h2>
+<p class="">قلب «سرعت» این پروژه همان کتابخانهٔ <code>otlib</code> است که از مقالهٔ Nader و Guennebaud با عنوان <em>Instant Transport Maps on 2D Grids</em> (SIGGRAPH Asia ۲۰۱۸) گرفته شده است.</p>
+<h3 id="s7">۴.۱ صورت‌بندی مسئله</h3>
+<p class="">مسئله روی یک شبکهٔ منتظم دوبعدی به اندازهٔ n×n تعریف می‌شود. چگالی هدف نرمال می‌شود تا انتگرالش برابر یک شود، و سپس نسبت بیشینه به کمینهٔ چگالی با پارامتر <code>max_ratio</code> کران‌دار می‌شود (یک نوع تنظیم‌کننده که از انفجار جواب جلوگیری می‌کند). مجهول مسئله یک تابع پتانسیل ψ روی خانه‌های شبکه است.</p>
+<p class="">برای هر خانه، «اختلاف بین مساحت جلوبرندهٔ سلول و مساحت هدفِ آن خانه» به‌عنوان باقی‌مانده (residual) در نظر گرفته می‌شود و معیار همگرایی، نُرم L2 همین باقی‌مانده است.</p>
+<h3 id="s8">۴.۲ ساختار حل‌کننده</h3>
+<p class="">الگوریتم یک روش شبه‌نیوتنی با گام‌های زیر است:</p>
+<ul><li><strong>جهت جست‌وجو:</strong> با حل یک دستگاه لاپلاسینِ شبه‌گسسته‌شده روی مش دوگان (dual mesh) به‌دست می‌آید. ماتریس لاپلاسین از یک ماسک ۳×۳ با وزن‌های <code>2, 0, 2 / 0, -8, 0 / 2, 0, 2</code> ضرب‌در یک‌چهارم ساخته می‌شود. دستگاه با تجزیهٔ چولسکی حل می‌شود.</li><li><strong>حذف مؤلفهٔ ثابت:</strong> تصویر شدن روی ابرصفحهٔ متعامد با بردار «یک‌ها»، تا جواب یکتا شود.</li><li><strong>به‌روزرسانی جهت:</strong> دو حالت دارد؛ <code>Zero</code> (نزول ساده) و <code>ConjugateJacobian</code> که نسخهٔ ژاکوبی مزدوج و حالت پیش‌فرض است و سرعت بیشتری می‌دهد.</li><li><strong>جست‌وجوی خطی دقیق:</strong> به‌جای جست‌وجوی خطی معمول، تابع خطا به‌صورت دقیق یک چندجمله‌ای درجه چهار نوشته می‌شود و ریشه‌های مشتق آن (که درجه سه است) از راه مقادیر ویژهٔ ماتریس همراه ۳×۳ محاسبه می‌شوند. بین ریشه‌های حقیقیِ در بازهٔ معقول، ریشه‌ای انتخاب می‌شود که کمترین باقی‌مانده را بدهد. این دقیق‌بودنِ گام، دلیل اصلی همگرایی سریع الگوریتم است.</li></ul>
+<h3 id="s9">۴.۳ شتاب‌دهی‌ها</h3>
+<p class="">در همین کتابخانه چند تکنیک مهندسی دیده می‌شود که هدفشان «سرعت» در نام مخزن است:</p>
+<ul><li>ترتیب تودرتوی تجزیه (nested dissection) برای کاهش پرشدگی ماتریس چولسکی.</li><li>به‌کارگیری Cholmod (سوپرانودال) در صورت موجود بودن؛ در غیر این صورت تجزیهٔ ساده‌تر <code>SimplicialLDLT</code>. نبودن Cholmod هشدار صریح می‌دهد چون حل به‌مراتب کندتر می‌شود.</li><li>بردارسازی خودکار گرادیان‌ها با بسته‌های SIMD و فعال‌سازی حالت‌های DAZ/FTZ پردازنده.</li><li>سیاست‌گذاری پرچم‌های SSE در کامپایل روی لینوکس.</li></ul>
+<h3 id="s10">۴.۴ از نقشه به حرکت نقاط</h3>
+<p class="">پس از حل، دو نقشه نگه‌داری می‌شود: مش مبدأ و مش جلوبرنده. برای یافتن «نور این نقطه کجا می‌رود» از پرس‌وجوی نقطه‌در‌مثلث روی درخت مرزی دوبعدی (BVH2D) و درون‌یابی باری‌سنتری استفاده می‌شود. اگر یک نقطه در چند مثلث بیفتد، مثلثی با بیشترین چگالی انتخاب می‌شود. در حالت منبع یکنواخت فقط یک نقشه ساخته می‌شود؛ در حالت منبع غیریکنواخت، دو نقشه ساخته و ترکیب می‌شوند تا نقشهٔ مستقیم از توزیع منبع به توزیع هدف به‌دست آید.</p>
+<h2 id="s11">۵. گام ۲ — از مسیر پرتو به نرمال هدف</h2>
+<p class="">تابع <code>fresnelMapping</code> نرمالِ موردنیاز سطح را در هر رأس محاسبه می‌کند. منطق آن چنین است:</p>
+<ul><li>بردار پرتو خروجی در هر رأس، از تفاضل «نقطهٔ هدف روی صفحهٔ تصویر» و «موقعیت رأس» ساخته و نرمال می‌شود.</li><li>بردار پرتو فرودی به‌صورت ثابت <code>(0, 0, -1)</code> گرفته می‌شود؛ یعنی منبع نور <strong>موازی و بی‌نهایت دور</strong> فرض شده است، نه نقطه‌ای.</li><li>نرمال سطح از قانون اسنلِ وارون محاسبه و نرمال می‌شود؛ ضریب شکست به‌صورت ثابت <code>1.55</code> (پلاستیک یا شیشهٔ معمول) در کد سخت‌کد شده است.</li></ul>
+<p class="">نکتهٔ کلیدی: در همین تابع دو شاخهٔ دیگر هم نوشته شده اما <strong>غیرفعال</strong> است. یک شاخه برای منبع نقطه‌ای (<code>use_point_src</code>) که موقعیت منبعش هم <code>(0.5, 0.5, 0.5)</code> سخت‌کد شده، و یک شاخه برای کاستیک بازتابی (<code>use_reflective_caustics</code>). هر دو با مقدار <code>false</code> خاموش‌اند. این دقیقاً همان محدودیتی است که README به آن اشاره می‌کند: نسخهٔ تجاری قرار است منبع نقطه‌ای نزدیک را پشتیبانی کند، پس در این نمونهٔ اولیه خبری از آن نیست.</p>
+<p class="">قبل از این گام، روی ابر نقاط هدف چند تبدیل اعمال می‌شود: انتقال به صفحهٔ کانونی با <code>focal_l</code>، و در کد امکان دوران و مقیاس هم گذاشته شده (برای پروجکشن روی سطوح مورب یا بزرگ‌نمایی الگو) که در این نسخه با مقادیر صفر فراخوانی می‌شود.</p>
+<h2 id="s12">۶. گام ۳ — ادغام نرمال با Ceres</h2>
+<p class="">این گام، سنگین‌ترین بخش عددی برنامه است و در پوشهٔ <code>normal_integration</code> پیاده شده. مجهول مسئله، مؤلفه‌های <code>(x, y, z)</code> همهٔ رأس‌هاست و هدف، کمینه‌سازی مجموع سه نوع باقی‌مانده است:</p>
+<table class="t">
+<thead><tr><th>ترم</th><th>کنش</th><th>وزن</th></tr></thead>
+<tbody>
+<tr><td class="idcol">هدایت‌کنندهٔ جای‌گیری</td><td>جریمهٔ جابه‌جایی <code>x</code> و <code>y</code> رأس نسبت به موقعیت تصویرشدهٔ اولیه</td><td><code>5.0</code> و در رأس‌های مرزی <code>10000</code> برابر</td></tr>
+<tr><td class="idcol">هم‌خوانی نرمال</td><td>تفاضل نرمال هندسی رأس با نرمال هدفِ محاسبه‌شده در گام قبل</td><td><code>0.01</code></td></tr>
+<tr><td class="idcol">تنظیم‌کنندهٔ لاپلاسین</td><td>هموارسازی <code>z</code> با وزن‌های کتانژانسی (لاپلاسین گسسته روی مش مثلثی)</td><td><code>1.0</code></td></tr>
+</tbody></table>
+<p class="">منطق پشت هر ترم روشن است:</p>
+<ul><li><strong>ترم هدایت‌کنندهٔ جای‌گیری</strong> نقش «لنگر» را دارد. وزن بسیار بزرگ در رأس‌های مرزی باعث می‌شود مرزِ سطح عملاً ثابت بماند و مسئله به یک دستگاه بدخیم (ill-posed) تبدیل نشود. بدون این ترم، ادغام نرمال جواب یکتا و پایدار ندارد.</li><li><strong>ترم هم‌خوانی نرمال</strong> همان قید اصلی است؛ نرمال هندسی از میانگین وزن‌دار زاویه‌ای نرمال مثلث‌های مجاور ساخته می‌شود.</li><li><strong>ترم تنظیم‌کننده</strong> فقط روی <code>z</code> اثر می‌گذارد و سطح را از ایجاد ناهنجاری و چین‌خوردگی دور نگه می‌دارد.</li></ul>
+<p class="">تنظیمات Ceres شامل حل‌کنندهٔ خطی <code>ITERATIVE_SCHUR</code>، کتابخانهٔ <code>LAPACK</code> و ۱۶ رشتهٔ پردازشی است، با سقف ۲۰۰ تکرار در هر فراخوانی. نکتهٔ مهم این است که این گام <strong>ده بار</strong> در یک حلقهٔ بیرونی تکرار می‌شود. در هر دور:</p>
+<ol><li>بیشینهٔ <code>z</code> سطح پیدا و کل سطح به آن نقطه «قفل» می‌شود (تا سطح در فضا شناور نشود).</li><li>چون با تغییر شکلِ سطح، نرمال‌های هدفِ متناظر هم عوض می‌شوند، نرمال‌ها از نو محاسبه می‌شوند.</li><li>ادغام نرمال دوباره حل می‌شود.</li></ol>
+<p class="">این یک طرح تناوبی از نوع نقطهٔ ثابت است؛ همگرایی سراسری تضمین‌شده نیست و شمار دورها (ده) در کد سخت‌کد شده است.</p>
+<h2 id="s14">۷. گام ۴ — ساخت مدل صلب و صدور OBJ</h2>
+<p class="">تابع <code>save_solid_obj</code> مدل را به‌صورت یک حجم بسته می‌سازد:</p>
+<ul><li>سطح جلویی: همان سطح کاستیکِ تغییرشکل‌یافته.</li><li>سطح پشتی: کاملاً تخت، در ارتفاع <code>-thickness - min_h</code>.</li><li>دیواره‌های جانبی: از اتصال رأس‌های محیطی سطح جلو به قرینه‌هایشان در پشت.</li></ul>
+<p class="">جالب اینکه در سرآیند خودِ فایل خروجی، کد صریحاً به مقالهٔ Yue و همکاران با عنوان <em>Poisson-Based Continuous Surface Generation for Goal-Based Caustics</em> (۲۰۱۴) ارجاع می‌دهد؛ یعنی این خط پژوهشی، ادامهٔ همان کار است ولی با جایگزینی حل‌کنندهٔ حمل‌ونقل سنگین‌تر با روش سریع‌تر شبکه‌ای.</p>
+<h2 id="s15">۸. رابط خط فرمان</h2>
+<table class="t">
+<thead><tr><th>کلید</th><th>پیش‌فرض</th><th>توضیح</th></tr></thead>
+<tbody>
+<tr><td class="idcol"><code>-in_trg</code></td><td>اجباری</td><td>تصویر الگوی هدف؛ باید مربعی باشد</td></tr>
+<tr><td class="idcol"><code>-in_src</code></td><td>یکنواخت</td><td>تصویر توزیع نور منبع (اختیاری)</td></tr>
+<tr><td class="idcol"><code>-res</code></td><td>۱۰۰</td><td>تفکیک‌پذیری مش سطح کاستیک</td></tr>
+<tr><td class="idcol"><code>-focal_l</code></td><td>۱.۰</td><td>فاصلهٔ سطح تا صفحهٔ تصویر</td></tr>
+<tr><td class="idcol"><code>-thickness</code></td><td>۰.۲</td><td>ضخامت قطعهٔ صلب خروجی</td></tr>
+<tr><td class="idcol"><code>-mesh_width</code></td><td>۱.۰</td><td>اندازهٔ فیزیکی سطح</td></tr>
+<tr><td class="idcol"><code>-output</code></td><td><code>./output.obj</code></td><td>مسیر یا نام فایل خروجی</td></tr>
+<tr><td class="idcol"><code>-beta</code></td><td><code>cj</code></td><td>روش بهینه‌سازی: مزدوج ژاکوبی یا صفر</td></tr>
+<tr><td class="idcol"><code>-itr</code></td><td>۱۰۰۰</td><td>سقف تکرار حل‌کنندهٔ حمل‌ونقل</td></tr>
+<tr><td class="idcol"><code>-th</code></td><td>1e-7</td><td>آستانهٔ همگرایی</td></tr>
+<tr><td class="idcol"><code>-ratio</code></td><td>بی‌نهایت</td><td>کران نسبت چگالی</td></tr>
+<tr><td class="idcol"><code>-v</code></td><td>۱</td><td>سطح لاگ از صفر تا ده</td></tr>
+</tbody></table>
+<p class="">علاوه بر فایل تصویر، می‌توان از الگوهای تحلیلی هم استفاده کرد؛ با قالب <code>:id:resolution:</code> مثلاً <code>:8:256:</code> برای الگوی دایره‌ها یا <code>:10:128:</code> برای یک نقطهٔ سیاه مرکزی. فهرست کامل الگوها در <code>analytical_functions.h</code> تعریف شده و شامل موارد ثابت، خطی، دایره‌ها، تک‌نقطه، نمونه‌های پژوهشی مقالهٔ بنام و الگوهای BRDF است.</p>
+<h2 id="s17">۹. جزئیات پیاده‌سازی که ارزش دانستن دارند</h2>
+<ul><li><strong>تبدیل تصویر به چگالی:</strong> در مسیر رایج تصویر دوبعدی، شرط <code>img.depth()==1</code> برقرار است و کد معمولاً فقط کانال اول را می‌خواند؛ فرمول خاکستریِ وزن‌دار در شاخهٔ دیگر قرار دارد و برای RGB دوبعدی معمولاً اجرا نمی‌شود.</li><li><strong>هم‌ترازی مختصات:</strong> ماتریس‌ها با چرخش نود درجه در جهت عقربه‌های ساعت به‌همراه قرینه‌سازی محور <code>x</code> هم‌راستا می‌شوند تا با قرارداد مختصات مشبکهٔ حمل‌ونقل بخوانند.</li><li><strong>دو تفکیک‌پذیری مستقل:</strong> تفکیک‌پذیریِ شبکهٔ حمل‌ونقل از تفکیک‌پذیری تصویر می‌آید، در حالی که تفکیک‌پذیری سطح از <code>-res</code>. این دو در کد هیچ‌جا به هم گره نخورده‌اند.</li><li><strong>حاشیهٔ مرزی:</strong> نقاط مش طوری مقیاس می‌شوند که یک حاشیهٔ کوچک به اندازهٔ یک خانه دور کل سطح بماند.</li><li><strong>پردازش موازی:</strong> در <code>README</code> به «ده دور بیرونی» اشاره شده که با کد مطابقت دارد.</li></ul>
+<h2 id="s18">۱۰. محدودیت‌ها و نکاتی که در کد به چشم می‌خورد</h2>
+<p class="">بخش عمدهٔ این‌ها خودِ نویسنده در README پذیرفته است، اما چند مورد هم ایراد پیاده‌سازی است:</p>
+<ul><li><strong>منبع نوری موازی:</strong> کد عملاً فقط پرتو موازی را پشتیبانی می‌کند؛ شاخهٔ منبع نقطه‌ای نوشته شده اما خاموش و سخت‌کد است.</li><li><strong>ضریب شکست ثابت:</strong> مقدار <code>1.55</code> در مسیر اصلی طراحی سخت‌کد است و از خط فرمان قابل تغییر نیست.</li><li><strong>بدون سازوکار همگرایی:</strong> ده دور بیرونی ثابت است و معیار توقفِ مبتنی بر باقی‌مانده ندارد.</li><li><strong>ایراد منطقی در انتخاب مثلث:</strong> در دو تابع <code>inv_impl</code> و <code>fwd_impl</code> هنگام برخورد چندگانه، مقداری که باید «بیشترین مساحت» را نگه دارد، در واقع نتیجهٔ یک مقایسهٔ منطقی (صفر یا یک) را ذخیره می‌کند. یعنی انتخاب درست انجام نمی‌شود.</li><li><strong>مسیر خطا بدون محافظ:</strong> در <code>fwd_impl</code> اگر هیچ مثلثی پیدا نشود، پیام خطا چاپ می‌شود ولی کد به خواندن از یک بردار خالی ادامه می‌دهد؛ در <code>inv_impl</code> این حالت محافظت شده است.</li><li><strong>ناهم‌خوانی مستندات با کد:</strong> نمونه‌های README از کلید <code>-width</code> استفاده می‌کنند، در حالی که تحلیل‌کنندهٔ خط فرمان و متن راهنما کلید <code>-mesh_width</code> را می‌شناسند. چون پیش‌فرض هر دو یکی است، این ناهم‌خوانی بی‌صدا از بین می‌رود و فقط گمراه‌کننده است.</li><li><strong>کلیپ شدن مختصات:</strong> اگر <code>-mesh_width</code> مقداری بزرگ‌تر از یک بگیرد، مختصات نقاط از بازهٔ <code>[0,1]</code> بیرون می‌زند و در توابع نگاشت به لبه «بُریده» می‌شود؛ در نتیجه الگو اعوجاج پیدا می‌کند. با مقدار پیش‌فرض یک این مشکل بروز نمی‌کند.</li><li><strong>بازمانده‌های اشکال‌زدایی:</strong> چند چاپ مستقیم و یک <code>printf</code> در عمق کتابخانه باقی مانده، و توابع ترسیم <code>SVG</code> و مقیاس‌دهی نقاط در برنامهٔ اصلی بدون استفاده رها شده‌اند.</li><li><strong>کد مرده و شبه‌تکرار:</strong> در راه‌اندازی حل‌کنندهٔ لاپلاسین، هم روی ماتریس جای‌گشت‌یافته تحلیل و تجزیه انجام می‌شود و هم بعدش دوباره روی ماتریس اصلی؛ بخش دوم عملاً نتیجهٔ اول را دور می‌ریزد.</li><li><strong>پیوندهای کپی‌شده:</strong> بخش‌های زیادی از کد سبک «++C با وکتور تودرتوی دوبل» دارند و به‌جای استفادهٔ یکدست از Eigen در همه‌جا، هر بخش نوع دادهٔ خودش را دارد. این موضوع بازنویسی و افزودن قابلیت را سخت می‌کند.</li></ul>
+<h2 id="s19">۱۱. ساخت و وابستگی‌ها</h2>
+<p class="">فهرست وابستگی‌ها و وضعیت واقعی‌شان:</p>
+<table class="t">
+<thead><tr><th>وابستگی</th><th>وضعیت</th></tr></thead>
+<tbody>
+<tr><td class="idcol">Eigen</td><td>زیرماژول گیت است و در کلون ساده خالی می‌ماند؛ باید با <code>--recursive</code> کلون شود</td></tr>
+<tr><td class="idcol">CImg</td><td>تک‌هدر و همراه مخزن</td></tr>
+<tr><td class="idcol">Surface_mesh</td><td>همراه مخزن (داخل <code>otlib</code>)</td></tr>
+<tr><td class="idcol">Ceres Solver</td><td>بیرونی و <strong>اجباری</strong>؛ بدون آن پیکربندی CMake شکست می‌خورد</td></tr>
+<tr><td class="idcol">libpng</td><td>بیرونی؛ برای ورود/خروج تصویر</td></tr>
+<tr><td class="idcol">libjpeg</td><td>اختیاری</td></tr>
+<tr><td class="idcol">SuiteSparse / Cholmod</td><td>اختیاری اما اکیداً توصیه‌شده؛ بدون آن حل به‌مراتب کندتر است</td></tr>
+</tbody></table>
+<p class="">روی ویندوز مسیر پیشنهادی مخزن استفاده از <code>vcpkg</code> است؛ روی لینوکس دستور CMake با <code>CMAKE_BUILD_TYPE=Release</code> و پس از نصب Ceres و libpng کافی است. یک نکتهٔ کوچک: README ادعا می‌کند Eigen «همراه مخزن» است، اما در عمل زیرماژول است و کلون بدون <code>--recursive</code> ناقص می‌ماند.</p>
+<h2 id="s21">۱۲. جمع‌بندی</h2>
+<p class="">این مخزن یک نمونهٔ آموزشی و پژوهشی خوش‌ساختار است که دو ایدهٔ مدرن را کنار هم می‌گذارد: یک حل‌کنندهٔ سریع حمل‌ونقل بهینه روی شبکه، و یک ادغام نرمالِ تنظیم‌شده با Ceres. ارزش اصلی‌اش در همین‌جاست که نشان می‌دهد برای طراحی کاستیک، به‌جای روش‌های سنگین مبتنی بر نمودارهای توانی (توان-دیاگرام یا لاگر-ورونوی)، می‌توان از نقشه‌های حمل‌ونقل شبکه‌ای استفاده کرد و به‌طرز چشمگیری سریع‌تر شد. از منظر ریاضی، انتخاب نگاشتِ گرادیانی می‌تواند شروع خوبی برای ادغام نرمال باشد، اما برای نورشکنیِ دقیق نه شرط کافی است و نه ضرورت عام دارد.</p>
+<p class="">در مقابل، باید آن را یک نقطهٔ شروع در نظر گرفت نه یک ابزار. سخت‌کد بودن ضریب شکست، محدود بودن به منبع موازی، نبودِ معیار همگرایی در حلقهٔ بیرونی، و چند ایراد پیاده‌سازی در توابع نگاشت، آن را برای کارهای حساس نامناسب می‌کند. برای کسی که بخواهد روی این خط کار کند، طبیعی‌ترین گام‌های بعدی این‌ها هستند: پارامتری‌کردن ضریب شکست و هندسهٔ منبع، جایگزینی حلقهٔ ثابت با حلقهٔ همگرا، و بازنویسی توابع انتخاب مثلث روی درخت مرزی.</p>
+<h2 id="s22">۱۳. مراجع</h2>
+<ol><li>Georges Nader و Gael Guennebaud، <em>Instant Transport Maps on 2D Grids</em>، ACM Transactions on Graphics، مجموعه مقالات SIGGRAPH Asia ۲۰۱۸.</li><li>Yonghao Yue و همکاران، <em>Poisson-Based Continuous Surface Generation for Goal-Based Caustics</em>، ۲۰۱۴ (ارجاع داده‌شده در سرآیند فایل خروجی OBJ).</li></ol>
+</body>
+</html>

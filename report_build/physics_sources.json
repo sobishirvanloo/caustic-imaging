@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "sources": [
+    {
+      "id": 1,
+      "url": "https://github.com/dylanmsu/fast_caustic_design/tree/1d2aef2de86c823f36104b23c1478e2bb13f0b05",
+      "title": "Source repository commit 1d2aef2",
+      "accessed": "2026-12-24"
+    },
+    {
+      "id": 2,
+      "url": "https://www.labri.fr/perso/guenneba/TransportMaps_siga18.php",
+      "title": "Nader and Guennebaud 2018",
+      "accessed": "2026-12-24"
+    },
+    {
+      "id": 3,
+      "url": "https://arxiv.org/abs/1510.01129",
+      "title": "Bosel and Gross 2016",
+      "accessed": "2026-12-24"
+    },
+    {
+      "id": 4,
+      "url": "https://www.cs.columbia.edu/~yonghao/tog14/yue-continuous-caustics-lens.pdf",
+      "title": "Yue et al. 2014",
+      "accessed": "2026-12-24"
+    },
+    {
+      "id": 5,
+      "url": "https://openstax.org/books/physics/pages/16-2-refraction",
+      "title": "OpenStax Refraction",
+      "accessed": "2026-12-24"
+    },
+    {
+      "id": 6,
+      "url": "https://www.rp-photonics.com/fresnel_equations.html",
+      "title": "RP Photonics Fresnel equations",
+      "accessed": "2026-12-24"
+    },
+    {
+      "id": 7,
+      "url": "https://wp.optics.arizona.edu/jkoshel/etendue",
+      "title": "University of Arizona Etendue",
+      "accessed": "2026-12-24"
+    },
+    {
+      "id": 8,
+      "url": "https://openstax.org/books/university-physics-volume-3/pages/4-2-intensity-in-single-slit-diffraction",
+      "title": "OpenStax diffraction",
+      "accessed": "2026-12-24"
+    },
+    {
+      "id": 9,
+      "url": "https://openstax.org/books/university-physics-volume-3/pages/1-5-dispersion",
+      "title": "OpenStax dispersion",
+      "accessed": "2026-12-24"
+    },
+    {
+      "id": 10,
+      "url": "https://openstax.org/books/university-physics-volume-3/pages/4-5-circular-apertures-and-resolution",
+      "title": "OpenStax circular aperture and resolution",
+      "accessed": "2026-12-24"
+    },
+    {
+      "id": 11,
+      "url": "https://arxiv.org/abs/1705.04540",
+      "title": "Bosel Gross single freeform input wavefront",
+      "accessed": "2026-12-24"
+    },
+    {
+      "id": 12,
+      "url": "https://www.rp-photonics.com/brightness.html",
+      "title": "RP Photonics brightness and etendue",
+      "accessed": "2026-12-24"
+    }
+  ]
+}

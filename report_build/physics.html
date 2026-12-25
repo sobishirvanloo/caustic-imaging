@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>فیزیک و اپتیک طراحی کاستیک در fast_caustic_design</title>
+<style>
+@font-face{font-family:"Vazir";src:url("assets/vazir/Vazirmatn-Light.woff2") format("woff2");font-weight:300;}
+@font-face{font-family:"Vazir";src:url("assets/vazir/Vazirmatn-Regular.woff2") format("woff2");font-weight:400;}
+@font-face{font-family:"Vazir";src:url("assets/vazir/Vazirmatn-Medium.woff2") format("woff2");font-weight:500;}
+@font-face{font-family:"Vazir";src:url("assets/vazir/Vazirmatn-Bold.woff2") format("woff2");font-weight:700;}
+@page{size:A4;margin:16mm 14mm 15mm 14mm;}
+html{-webkit-print-color-adjust:exact;}
+body{font-family:"Vazir",sans-serif;font-size:10.1pt;line-height:1.95;text-align:justify;
+     color:#1a1a1a;direction:rtl;unicode-bidi:embed;}
+p{margin:0 0 6pt 0;}
+b,strong{color:#0d2f30;font-weight:700;}
+a{color:#1F6F6B;text-decoration:none;}
+
+h1{font-size:20pt;line-height:1.5;color:#0F3D3E;margin:0 0 6pt 0;font-weight:700;}
+h2{font-size:14pt;color:#0F3D3E;margin:22pt 0 8pt 0;padding:6pt 10pt 6pt 0;
+   border-right:5pt solid #1F6F6B;background:#f2f7f6;font-weight:700;
+   break-after:avoid;page-break-after:avoid;}
+h3{font-size:11.6pt;color:#1F6F6B;margin:16pt 0 6pt 0;padding-right:8pt;
+   border-right:3pt solid #9fc3c0;font-weight:700;break-after:avoid;page-break-after:avoid;}
+h4{font-size:10.4pt;color:#245c58;margin:11pt 0 4pt 0;font-weight:700;
+   break-after:avoid;page-break-after:avoid;}
+
+ul,ol{margin:0 0 7pt 0;padding-right:18pt;padding-left:0;}
+li{margin-bottom:3pt;}
+
+/* --- کد: همیشه چپ‌به‌راست --- */
+pre{direction:ltr;text-align:left;font-family:"DejaVu Sans Mono",monospace;font-size:7.7pt;
+    line-height:1.42;background:#f8f8f5;border:0.6pt solid #d8d8d0;border-right:3pt solid #b9c9c7;
+    border-radius:2pt;padding:6pt 8pt;margin:7pt 0;white-space:pre-wrap;
+    word-wrap:break-word;unicode-bidi:embed;break-inside:avoid;}
+pre.code-bash,pre.code-sh{background:#f6f8f7;}
+code{font-family:"DejaVu Sans Mono",monospace;font-size:8.7pt;background:#f0f1ec;
+     padding:0 2.5pt;border-radius:2pt;direction:ltr;unicode-bidi:embed;white-space:pre-wrap;}
+
+/* --- جدول --- */
+table.t{border-collapse:collapse;width:100%;font-size:8.5pt;margin:8pt 0 11pt 0;
+        direction:rtl;break-inside:auto;}
+table.t th,table.t td{border:0.6pt solid #9bb3b1;padding:3pt 4pt;text-align:right;
+        vertical-align:top;line-height:1.6;}
+table.t th{background:#e6efee;font-weight:700;color:#0F3D3E;text-align:center;}
+table.t td.idcol{text-align:center;font-weight:700;white-space:nowrap;}
+table.t tr:nth-child(even) td{background:#fafafa;}
+table.t tr{break-inside:avoid;}
+table.t code{font-size:8pt;}
+
+/* --- نقل‌قول / جعبه --- */
+.quote{background:#f4f6f9;border-right:4pt solid #3B6EA5;padding:7pt 10pt;margin:9pt 0;
+       font-size:9.8pt;break-inside:avoid;}
+p.lead{font-size:10.4pt;}
+
+/* --- جلد --- */
+.cover{text-align:center;page-break-after:always;padding-top:34mm;}
+.cover .kicker{font-size:10pt;color:#1F6F6B;letter-spacing:.5pt;margin-bottom:12mm;font-weight:500;}
+.cover h1{font-size:23pt;line-height:1.5;border:none;background:none;}
+.cover .sub{font-size:12.5pt;color:#2b2b2b;margin:7mm 0 2mm 0;line-height:1.8;}
+.cover .sub2{font-size:10.6pt;color:#3c3c3c;margin-top:9mm;}
+.cover .meta{font-size:9.4pt;color:#666;margin-top:24mm;line-height:2.1;}
+.cover .rule{width:52mm;height:2pt;background:#1F6F6B;margin:8mm auto;}
+
+/* --- فهرست --- */
+.toc{page-break-after:always;}
+.toc-h{font-size:16pt;color:#0F3D3E;font-weight:700;margin-bottom:9mm;
+       border-bottom:1pt solid #cfd8d6;padding-bottom:4pt;}
+.toc .te{margin:0 0 5pt 0;font-size:10pt;line-height:1.5;}
+.toc .te3{margin-right:16pt;font-size:9.2pt;color:#3b3b3b;}
+hr{border:none;border-top:0.6pt solid #cfd8d6;margin:11pt 0;}
+</style>
+</head>
+<body>
+<div class="cover">
+<div class="kicker">درس‌نامهٔ فیزیک و اپتیک — تحلیل کد</div>
+<h1>فیزیک و اپتیک طراحی کاستیک در fast_caustic_design</h1>
+<div class="rule"></div>
+<div class="sub">از بقای شار و حمل‌ونقل بهینه تا قانون اسنل، سطح آزاد و محدودیت‌های موجی</div>
+<div class="sub sub2">درس‌نامهٔ مبتنی بر کد مخزن و مراجع علمی اولیه</div>
+<div class="meta">مبنای کد: commit 1d2aef2de86c823f36104b23c1478e2bb13f0b05<br>قرارداد: ورودی موازی، یک سطح شکستِ طراحی‌شونده، صفحهٔ هدف تخت<br>شامل فرمول‌ها، فرض‌ها، حدود اعتبار و آزمون‌های اعتبارسنجی</div>
+</div>
+<div class="toc">
+<div class="toc-h">فهرست</div>
+<div class="te"><a href="#s1"><b>۱. دامنه، قراردادها و تمایز مهم</b></a></div>
+<div class="te"><a href="#s2"><b>۲. از منبع نور تا تصویر هدف: کمیت‌های فیزیکی</b></a></div>
+<div class="te te3"><a href="#s3">۲.۱ تابش‌گیری، شدت و روشنایی</a></div>
+<div class="te te3"><a href="#s4">۲.۲ بقای توان در هر تکه از پرتوها</a></div>
+<div class="te"><a href="#s5"><b>۳. چرا «حمل‌ونقل بهینه» در این مسئله حضور دارد</b></a></div>
+<div class="te te3"><a href="#s6">۳.۱ مسئلهٔ نگاشت جرم</a></div>
+<div class="te te3"><a href="#s7">۳.۲ حل‌کنندهٔ واقعاً موجود در مخزن</a></div>
+<div class="te te3"><a href="#s8">۳.۳ روشنایی تصویر، چگالی صفر و تنظیم‌پذیری</a></div>
+<div class="te"><a href="#s9"><b>۴. هندسهٔ پرتو و صفحهٔ نمایش</b></a></div>
+<div class="te"><a href="#s10"><b>۵. قانون اسنل وارون: از پرتو مطلوب به نرمال سطح</b></a></div>
+<div class="te te3"><a href="#s11">۵.۱ استخراج برداری</a></div>
+<div class="te te3"><a href="#s12">۵.۲ شکست کلی داخلی و دسترس‌پذیری نگاشت</a></div>
+<div class="te"><a href="#s13"><b>۶. سطح فریم‌فرم از میدان نرمال: شرط انتگرال‌پذیری</b></a></div>
+<div class="te te3"><a href="#s14">۶.۱ رابطهٔ نرمال و مشتق سطح</a></div>
+<div class="te te3"><a href="#s15">۶.۲ چرا OT در تقریب زاویهٔ کوچک کمک می‌کند</a></div>
+<div class="te te3"><a href="#s16">۶.۳ تفاوت با جبههٔ موج و فرم مسیر نوری</a></div>
+<div class="te"><a href="#s17"><b>۷. ادغام نرمال در کد: مسئلهٔ بهینه‌سازی هندسی</b></a></div>
+<div class="te"><a href="#s19"><b>۸. بازتاب فرنل، جذب و تراز انرژیِ واقعی</b></a></div>
+<div class="te"><a href="#s20"><b>۹. اندازهٔ منبع، اتاندو، موج و محدودیت تصویر</b></a></div>
+<div class="te te3"><a href="#s21">۹.۱ اندازهٔ زاویه‌ای منبع</a></div>
+<div class="te te3"><a href="#s22">۹.۲ پراش، همدوسی و طول‌موج</a></div>
+<div class="te te3"><a href="#s23">۹.۳ جنس و ساخت</a></div>
+<div class="te"><a href="#s24"><b>۱۰. مدل سه‌بعدی صادرشده و آزمون هندسیِ ضخامت</b></a></div>
+<div class="te"><a href="#s25"><b>۱۱. اثر تک‌تک پارامترهای برنامه در فیزیک</b></a></div>
+<div class="te"><a href="#s27"><b>۱۲. طرح آزمون فیزیکیِ یک خروجی واقعی</b></a></div>
+<div class="te"><a href="#s28"><b>۱۳. مهم‌ترین برداشت‌ها</b></a></div>
+<div class="te"><a href="#s29"><b>Sources</b></a></div>
+</div>
+<h2 id="s1">۱. دامنه، قراردادها و تمایز مهم</h2>
+<p class="">این سند «فیزیکِ مدلِ واقعاً پیاده‌سازی‌شده» را از «فیزیکِ کامل‌تری که برای یک قطعهٔ واقعی لازم است» جدا می‌کند. مبنا، نسخهٔ مخزن در commit <code>1d2aef2de86c823f36104b23c1478e2bb13f0b05</code> است. مکان کد در ارجاعات درون متن با قالب <code>path:line</code> آمده و شناسهٔ [۱] به همین نسخه از مخزن اشاره می‌کند. این گزارش شبیه‌سازی یا تأیید آزمایشگاهی خروجی نیست.[۱]</p>
+<p class="">در دستگاه مختصات محاسباتی، نور به سمت <code>-z</code> حرکت می‌کند؛ سطح خروجی لنز، یک height field به شکل <code>P(x,y)=(x,y,h(x,y))</code> است؛ تصویر دلخواه روی صفحهٔ <code>z=-f</code> ساخته می‌شود. ورود نور به سطح تختِ مقابل را تقریباً عمود و بدون تغییر جهت فرض می‌کنیم. در کد، بردار پرتو داخل ماده <code>I=(0,0,-1)</code>، ضریب شکست ماده <code>n_g=1.55</code> و محیط خروجی عملاً هوا با <code>n_a=1</code> است؛ در این مدل فقط سطح خروجی شکل‌دهی اپتیکی انجام می‌دهد. علامت‌گذاری در OBJ صادرشده برای نمایش جسم بازتاب داده می‌شود و نباید بدون تبدیل مختصات با دستگاه اپتیکی بالا یکی گرفته شود (<code>apps/caustic_design.cpp:463-518,642-669</code>؛ <code>apps/normal_integration/mesh.cpp:85-118</code>).[۱]</p>
+<p class="">«کاستیک» در معنای دقیق هندسی، پوش یا ناحیهٔ تمرکز یک خانوادهٔ پرتوست؛ در کاربرد این مخزن، به هر نقش روشناییِ هدف روی صفحه نیز به‌طور موسع «الگوی کاستیک» گفته می‌شود. این دو را نباید یکی دانست: برای هر تصویر دلخواه لازم نیست یک تکینگیِ کاستیکِ واقعی روی صفحه تشکیل شود.[۴]</p>
+<h2 id="s2">۲. از منبع نور تا تصویر هدف: کمیت‌های فیزیکی</h2>
+<h3 id="s3">۲.۱ تابش‌گیری، شدت و روشنایی</h3>
+<p class="">کمیت مناسب برای این مسئله «تابش‌گیری» یا irradiance است: توان عبوری به ازای واحد سطح صفحه، با واحد <code>W/m²</code>. در ورودی، <code>E_s(x,y)</code> چگالی توان روی صفحه‌ای عمود بر پرتوِ موازی است؛ در خروجی، <code>E_t(u,v)</code> تابش‌گیریِ موردنظر روی صفحهٔ نمایش است. شدت تابشیِ منبع <code>W/sr</code> و درخشندگی تابشی/رادیانس <code>W/(m² sr)</code> کمیت‌های دیگری‌اند. تصویر دیجیتالِ خاکستری که برنامه می‌خواند، به‌صورت خودکار تابش‌گیری فیزیکی کالیبره‌شده نیست: مقادیر sRGB، گاما، پاسخ دوربین و واحدهای هندسی باید جداگانه لحاظ شوند.[۱][۷][۱۲]</p>
+<p class="">اگر نورِ ورودی در هر نقطه تنها یک جهت داشته باشد (مدل منبعِ تقریباً صفر-اتاندو)، می‌توان به هر نقطهٔ ورودی یک نقطهٔ هدف اختصاص داد. اما یک منبع گستردهٔ واقعی در هر نقطه توزیعی از جهت‌ها دارد؛ یک نگاشت نقطه‌به‌نقطهٔ دو‌بعدی نمی‌تواند تمام این درجات آزادی را نمایش دهد. حفظ اتاندو (حجمِ فضای مکان–زاویه) در اپتیکِ بی‌اتلاف نشان می‌دهد تمرکز انرژی در سطح کمتر معمولاً با گسترش زاویه یا محدودیت‌های دیگر همراه است. یک سطح نمی‌تواند روشناییِ منبعِ گسترده را دلخواه «زیاد» کند.[۷][۱۱]</p>
+<h3 id="s4">۲.۲ بقای توان در هر تکه از پرتوها</h3>
+<p class="">با صرف‌نظر موقت از بازتاب، جذب، سایه‌اندازی و هم‌پوشانی پرتوها، هر المان مساحت در مبدأ باید همان توان را به ناحیهٔ متناظر در تصویر ببرد. اگر نگاشت <code>T(x,y)=(u(x,y),v(x,y))</code> یک‌به‌یک و مشتق‌پذیر باشد:</p>
+<pre class="code code-text" dir="ltr">E_s(x,y) dx dy = E_t(T(x,y)) |det D T(x,y)| dx dy
+
+|det D T(x,y)| = E_s(x,y) / E_t(T(x,y))
+
+Integral_Omega_s E_s dxdy = Integral_Omega_t E_t dudv</pre>
+<p class="">در این رابطه <code>D T</code> ژاکوبین جابه‌جایی عرضی پرتو و دترمینانش نسبت تغییر مساحت است. اگر یک سلول کوچکِ پرنور باید به ناحیهٔ کم‌نور برود، باید پهن شود؛ اگر قرار است روشن‌تر شود، سطح تصویری‌اش باید کوچک‌تر شود. واحدهای دو طرف باید یکی باشند و نور با جمع‌زدن مقادیر پیکسل‌ها از هیچ ایجاد نمی‌شود. با تلفات واقعی باید ضریب عبور محلی <code>tau(x,y)</code> را وارد کرد و آنگاه <code>E_s tau = E_t |det D T|</code> می‌شود.[۱][۳]</p>
+<p class="">هنگام تاخوردگی نگاشت یا هم‌پوشانی چند شاخه، فرمولِ سادهٔ تک‌ارزشی کافی نیست: تابش‌گیری تصویر برابر جمع سهم همهٔ پرتوهای رسیده است. نزدیک جاهایی که دترمینان ژاکوبینِ پرتوها به صفر نزدیک می‌شود، اپتیک هندسی شدت را خیلی بزرگ یا تکین پیش‌بینی می‌کند؛ اپتیک موجی، اندازهٔ منبع و زبری این تکینگی را هموار می‌کنند.[۴][۱۰]</p>
+<h2 id="s5">۳. چرا «حمل‌ونقل بهینه» در این مسئله حضور دارد</h2>
+<h3 id="s6">۳.۱ مسئلهٔ نگاشت جرم</h3>
+<p class="">فقط بقای توان کافی نیست؛ برای همان ورودی و خروجی بی‌نهایت نگاشت متفاوت وجود دارد. حمل‌ونقل بهینهٔ مربعی نگاشتی را انتخاب می‌کند که مجموع جابه‌جایی‌های مربعی را کم کند:</p>
+<pre class="code code-text" dir="ltr">min_T Integral_Omega_s |T(x)-x|² rho_s(x) dx
+subject to: T_pushforward(rho_s dx) = rho_t du</pre>
+<p class="">برای چگالی‌های مناسب و شرایط قضیهٔ برنیه، حلِ یکتا در تقریباً همه‌جا به شکل گرادیان یک تابع محدب است: <code>T=grad phi</code>. این ویژگی برای پیوند به یک سطحِ پیوسته مفید است، زیرا میدان گرادیانی در شرایط معمول curl صفر دارد؛ ولی به‌تنهایی قانون اسنل، فاصلهٔ محدود صفحهٔ هدف و شرط‌های مرزی را حل نمی‌کند.[۲][۳]</p>
+<p class="">در مدل ایدئال <code>T=grad phi</code>، معادلهٔ بقای شار به شکل مونژ–آمپر نوشته می‌شود:</p>
+<pre class="code code-text" dir="ltr">rho_t(grad phi(x)) det Hessian(phi(x)) = rho_s(x)</pre>
+<p class="">این معادلهٔ غیرخطی شرط هندسیِ توزیع نور است، نه خودِ معادلهٔ ساخت سطح. برای سطح فیزیکی باید علاوه بر آن، مسیر پرتو، قانون شکست، انتگرال‌پذیریِ میدان نرمال و قیود ساخت نیز بررسی شود.[۳]</p>
+<h3 id="s7">۳.۲ حل‌کنندهٔ واقعاً موجود در مخزن</h3>
+<p class="">در <code>otlib/otsolver_2dgrid.cpp:47-73,106-245</code> چگالی ورودی نرمال می‌شود؛ مجهول، پتانسیلی روی سلول‌های یک شبکهٔ <code>n×n</code> است. گرادیان پتانسیل، شبکه را تغییر شکل می‌دهد و باقی‌مانده برای هر سلول از تفاوت «مساحت پس از نگاشت» و «سهم چگالی همان سلول» ساخته می‌شود؛ سیستم خطیِ جهت جست‌وجو بر پایهٔ لاپلاسین گسسته با تجزیهٔ چولسکی حل می‌گردد. به‌روزرسانی از روش مزدوج ژاکوبی و جست‌وجوی یک‌بعدیِ چندجمله‌ای درجه‌چهار بهره می‌برد (<code>otlib/otsolver_2dgrid.cpp:267-365,431-611</code>).[۱][۲]</p>
+<p class="">نقشه‌ای که این حل‌کننده برای یک چگالی <code>rho</code> تولید می‌کند، در جهتِ «چگالی <code>rho</code> به چگالی یکنواخت» است: اگر <code>F_rho</code> آن نقشه باشد، <code>det D F_rho(x)</code> تقریباً متناسب با <code>rho(x)</code> می‌شود. برای منبع یکنواخت، برنامه <code>F_target^(-1)</code> را روی رئوس سطح اعمال می‌کند؛ در نتیجه نقطهٔ یکنواخت سطح به مکان مناسب تصویر برده می‌شود. برای منبعِ غیریکنواخت، کد تقریباً نگاشت <code>T = F_target^(-1) o F_source</code> را از راه ترکیب و وارون‌سازی مش‌ها می‌سازد (<code>apps/caustic_design.cpp:420-460,613-640</code>).[۱][۲]</p>
+<p class=""><strong>دقت مفهومی حیاتی:</strong> خودِ نویسندگانِ روشِ حمل‌ونقل شبکه‌ای تصریح می‌کنند که ترکیب دو نگاشتِ «چگالی→یکنواخت» برای دو توزیعِ دلخواه فقط <strong>تقریباً بهینه</strong> است، نه لزوماً حمل‌ونقل بهینهٔ دقیق بین منبع و مقصد. علاوه بر آن، حتی نقشهٔ بهینهٔ دقیق هم برای سطح شکست در فاصلهٔ محدود الزاماً انتگرال‌پذیر نیست. بنابراین ادعای «همیشه یک پتانسیل دقیق و یک لنز دقیق» از روی این کد درست نیست؛ در این گزارش آن را تقریب عددی می‌دانیم.[۲][۳]</p>
+<h3 id="s8">۳.۳ روشنایی تصویر، چگالی صفر و تنظیم‌پذیری</h3>
+<p class="">اگر چگالیِ هدف در ناحیه‌ای دقیقاً صفر باشد و بخواهیم کل دامنه را با یک نگاشت نرم و یک‌به‌یک پوشش دهیم، دترمینان نگاشت در همسایگی آن ناحیه می‌تواند بسیار بزرگ شود؛ این باعث کشیدگی مش و ریسک تاخوردگی یا گسستگی می‌شود. <code>max_ratio</code> در حل‌کننده برای کران‌دارکردن نسبت چگالی‌ها طراحی شده، اما مقدار پیش‌فرض آن عملاً بی‌کران است (<code>otlib/otsolver_2dgrid.h:37-43</code>). بهتر است برای مسئلهٔ واقعی یک زمینهٔ مثبت، blur کنترل‌شده یا کران نسبت تعریف شود؛ این یک تصمیمِ طراحی است، نه الزاماً رفتار پیش‌فرض برنامه.[۱]</p>
+<p class="">یک حالت مشخصِ خراب هم وجود دارد: تابع <code>scaleAndTranslate</code> وقتی تمام پیکسل‌های تصویر یکسان‌اند، ماتریس صفر برمی‌گرداند (<code>apps/caustic_design.cpp:536-548</code>)، سپس نرمال‌سازی چگالی در <code>adjust_density</code> بر مجموع صفر تقسیم می‌کند (<code>otlib/otsolver_2dgrid.cpp:47-63</code>). بنابراین «تصویر کاملاً یکنواخت» با این مسیر پیاده‌سازی به‌طور قابل اتکا حل نمی‌شود؛ برخلاف مدل فیزیکی که در آن جواب تخت ممکن است.[۱]</p>
+<h2 id="s9">۴. هندسهٔ پرتو و صفحهٔ نمایش</h2>
+<p class="">رأس خروجیِ شمارهٔ <code>i</code> در <code>P_i=(x_i,y_i,h_i)</code> قرار دارد. نگاشت حمل‌ونقل، نقطهٔ هدفِ دوبعدی <code>(u_i,v_i)</code> را می‌دهد و کد آن را روی صفحهٔ <code>z=-f</code> می‌گذارد. جهت خروجی از سطح به صفحهٔ هدف، دقیقاً از بردار سه‌بعدیِ زیر به‌دست می‌آید:</p>
+<pre class="code code-text" dir="ltr">Q_i = (u_i, v_i, -f)
+T_i = (Q_i - P_i) / ||Q_i - P_i||
+I_i = (0, 0, -1)</pre>
+<p class="">پارامتر <code>-focal_l</code> در این کد «فاصلهٔ مختصاتیِ صفحهٔ هدف از <code>z=0</code>» است، نه لزوماً فاصلهٔ کانونیِ عدسی در معنای تصویربرداری پاراکسیال. فاصلهٔ محلیِ سطح تا صفحه برابر <code>f+h_i</code> است و با تغییر sag سطح تغییر می‌کند (<code>apps/caustic_design.cpp:642-665</code>). فاصلهٔ کوتاه‌تر برای همان جابه‌جایی عرضی، زاویهٔ شکست بیشتری می‌خواهد و می‌تواند به محدودیت عبور یا بازتاب کلی نزدیک شود.[۱][۵]</p>
+<p class="">وقتی از تصویر منبع استفاده می‌شود، مسیر نور ورودی همچنان <code>I=(0,0,-1)</code> می‌ماند؛ <code>-in_src</code> فقط <strong>توزیع مکانی شار</strong> را عوض می‌کند، نه جهت و واگرایی پرتوهای منبع. پرچم منبع نقطه‌ای در <code>fresnelMapping</code> وجود دارد ولی <code>false</code> است. ازاین‌رو «ورودی غیریکنواخت» با «منبع نقطه‌ای نزدیک» تفاوت بنیادی دارد.[۱][۱۱]</p>
+<h2 id="s10">۵. قانون اسنل وارون: از پرتو مطلوب به نرمال سطح</h2>
+<h3 id="s11">۵.۱ استخراج برداری</h3>
+<p class="">در سطح شکست، مؤلفهٔ مماسیِ بردار موج پیوسته است. اگر <code>N</code> نرمال واحدِ سطح و <code>I</code> و <code>T</code> بردارهای واحدِ جهتِ پرتوهای ورودی و خروجی باشند، برابری مؤلفهٔ مماسی به صورت زیر است:</p>
+<pre class="code code-text" dir="ltr">n_g [ I - (I.N) N ] = n_a [ T - (T.N) N ]
+
+=&gt; n_g I - n_a T is parallel to N
+
+N_desired = (n_g I - n_a T) / ||n_g I - n_a T||</pre>
+<p class="">در این مخزن <code>n_g=1.55</code> و <code>n_a=1</code>؛ بنابراین سه مؤلفهٔ محاسبه‌شده در <code>fresnelMapping</code> دقیقاً بردار <code>1.55 I - T</code> هستند (<code>apps/caustic_design.cpp:463-518,667-668</code>). <strong>نام <code>fresnelMapping</code> قدری گمراه‌کننده است:</strong> این تابع از <strong>قانون اسنل برای جهت‌ها</strong> استفاده می‌کند و ضرایب شدت/بازتابِ فرنل را محاسبه نمی‌کند.[۱][۵][۶]</p>
+<p class="">فرم اسکالر همان رابطهٔ شناخته‌شدهٔ <code>n_g sin(theta_i) = n_a sin(theta_t)</code> است؛ زاویه‌ها نسبت به نرمالِ خروجی اندازه‌گیری می‌شوند. انتخاب جهت نرمال و سمت فیزیکی دو پرتو اهمیت دارد: صرف موازی‌بودنِ <code>n_g I - n_a T</code> با نرمال، به معنی عبور مجاز پرتو در شاخهٔ شکست نیست.[۵]</p>
+<h3 id="s12">۵.۲ شکست کلی داخلی و دسترس‌پذیری نگاشت</h3>
+<p class="">چون پرتو از محیطِ پرضریب‌شکست به هوا می‌رود، برای تابش داخلیِ بیشتر از زاویهٔ بحرانی انتقال شکست‌یافته ممکن نیست:</p>
+<pre class="code code-text" dir="ltr">theta_c = asin(n_a / n_g)
+for n_g=1.55 and n_a=1: theta_c ~= 40.18 degrees</pre>
+<p class="">برای پرتو ورودیِ کاملاً محوری و یک سطح خروجیِ منفرد، بیشترین انحراف زاویه‌ایِ خروجی از محور، در مرزِ پرتوِ خروجیِ مماس بر سطح به دست می‌آید: <code>delta_max = 90° - theta_c ≈ 49.82°</code>. در خودِ مرز، شارِ عبوری عمودی به صفحهٔ سطح به صفر میل می‌کند؛ طراحی نزدیک این حد هم عملیِ مطمئنی نیست. این عدد با محاسبهٔ عددی روی <code>1.55</code> و <code>1</code> به دست آمده و تنها برای همین مدل ساده است.[۵]</p>
+<p class="">کد بعد از ساخت <code>N_desired</code>، شرط زاویهٔ بحرانی، سمتِ خروجی (<code>T.N &gt; 0</code> برای نرمالِ انتخاب‌شدهٔ رو به خروج)، توان عبوری فرنل یا برخورد مجدد پرتو با خودِ قطعه را بررسی نمی‌کند. ازاین‌رو ممکن است برای یک نقطهٔ هدفِ خیلی دور از رأس، نرمالی ریاضی تولید کند که به مسیر عبور فیزیکی متناظر نمی‌شود (<code>apps/caustic_design.cpp:463-518</code>).[۱]</p>
+<h2 id="s13">۶. سطح فریم‌فرم از میدان نرمال: شرط انتگرال‌پذیری</h2>
+<h3 id="s14">۶.۱ رابطهٔ نرمال و مشتق سطح</h3>
+<p class="">برای سطح تک‌ارزشی <code>z=h(x,y)</code>، نرمال رو به سمت خروجِ <code>-z</code> را می‌توان از مشتق‌های آن نوشت:</p>
+<pre class="code code-text" dir="ltr">N_out = ( h_x, h_y, -1 ) / sqrt(1 + h_x² + h_y²)
+
+h_x = -N_x/N_z       h_y = -N_y/N_z</pre>
+<p class="">پس هر میدان نرمال دلخواه به سطح واقعی تبدیل نمی‌شود. با <code>p=-N_x/N_z</code> و <code>q=-N_y/N_z</code>، شرط انتگرال‌پذیری محلی در دامنهٔ ساده‌همبند این است:</p>
+<pre class="code code-text" dir="ltr">partial_y p = partial_x q
+
+or: partial_y(-N_x/N_z) - partial_x(-N_y/N_z) = 0</pre>
+<p class="">اما در این مسئله <code>N</code> فقط تابع <code>(x,y)</code> نیست؛ از جهتِ <code>Q-P</code> و بنابراین از خودِ ارتفاعِ مجهول <code>h</code> هم تأثیر می‌گیرد. به همین دلیل «یک بار محاسبهٔ نرمال و یک بار انتگرال‌گیری» جواب دقیقِ مسئلهٔ نوری نیست.[۳][۱۱]</p>
+<h3 id="s15">۶.۲ چرا OT در تقریب زاویهٔ کوچک کمک می‌کند</h3>
+<p class="">بگذاریم جابه‌جایی عرضی <code>d = (u-x,v-y)</code> و فاصلهٔ عمودیِ موضعی <code>L = f+h</code> باشد. اگر <code>|d|/L</code> کوچک و شیب سطح نیز کوچک باشد، <code>T</code> تقریباً برابر <code>(d_x/L,d_y/L,-1)</code> می‌شود. از قانون اسنل و رابطهٔ نرمال–سطح نتیجه می‌گیریم:</p>
+<pre class="code code-text" dir="ltr">grad h  ~=  - [n_a / (n_g - n_a)] * d / L
+
+if L is nearly constant and T(x)=grad phi(x),
+then d=T(x)-x = grad[phi(x)-|x|²/2],
+so curl(d) = 0 and the approximate slope is integrable.</pre>
+<p class="">این صرفاً یک تقریب است: تغییر <code>L</code> با <code>h</code>، نرمال‌کردن دقیق جهت پرتو، هندسهٔ نزدیک میدان و تلفات باعث می‌شوند <code>curl(grad h_desired)</code> به‌صورت مؤثر صفر نباشد. مقالهٔ Bösel و Gross نیز نقش OT را به‌عنوان یک نقطهٔ آغازِ تقریباً انتگرال‌پذیر در رژیم‌های مناسب توضیح می‌دهد، نه یک تضمین عام.[۳]</p>
+<h3 id="s16">۶.۳ تفاوت با جبههٔ موج و فرم مسیر نوری</h3>
+<p class="">قانون فرما و اپتیک موجی، فاز را به طول مسیر نوری (OPL) ربط می‌دهند. اگر ورودی یک جبههٔ موج تخت در <code>z=z_0</code> باشد، در مدل هندسیِ ورود عمودیِ بدون شکست، OPL از آن صفحه تا نقطهٔ تصویر <code>Q</code> برابر است با:</p>
+<pre class="code code-text" dir="ltr">OPL(P,Q) = n_g (z_0 - h(x,y)) + n_a ||Q - P||</pre>
+<p class="">این رابطه در تحلیل فاز و هدایت پرتو مفید است، اما برای ساخت «تصویر شدتِ دلخواه» شرطِ OPL برابر برای تمام پرتوهایی که به نقاط متفاوتِ صفحه می‌رسند لازم نیست؛ برابرکردن OPL برای یک <strong>نقطهٔ کانونی مشترک</strong> مسئلهٔ دیگری است. این تمایز مانع خلط طراحی کاستیک با طراحی عدسی تصویربردار یا لنز متمرکزکننده می‌شود.[۳][۱۱]</p>
+<h2 id="s17">۷. ادغام نرمال در کد: مسئلهٔ بهینه‌سازی هندسی</h2>
+<p class="">تابع <code>normal_integration::perform_normal_integration</code> رئوس مش را در سه مختصات بهینه می‌کند. برای هر رأس، سه خانوادهٔ باقی‌مانده وجود دارد (<code>apps/normal_integration/normal_integration.cpp:12-314,407-455</code>؛ <code>apps/normal_integration/costFunctor.h:7-10,67-147,665-685</code>).[۱]</p>
+<table class="t">
+<thead><tr><th>جزء</th><th>بیانِ فیزیکی/هندسی</th><th>ضریبِ باقی‌مانده در کد</th></tr></thead>
+<tbody>
+<tr><td class="idcol">انطباق نرمال</td><td>نزدیک‌کردن نرمال هندسی به نرمال اسنل</td><td><code>0.01</code></td></tr>
+<tr><td class="idcol">حفظ جایگاه عرضی</td><td>محدود کردن جابه‌جایی <code>x,y</code> از مکان اولیه</td><td><code>5.0</code>؛ مرز <code>10000</code> برابر</td></tr>
+<tr><td class="idcol">هموارسازی لاپلاسین</td><td>جریمهٔ کتانژانسی ناهواری ارتفاع <code>z</code></td><td><code>1.0</code></td></tr>
+</tbody></table>
+<p class="">دقت: Ceres <strong>مجموع مربعِ باقی‌مانده‌ها</strong> را کمینه می‌کند؛ پس ضرایب جدول در اثرشان بر تابع هدف مربع می‌شوند. ضریب نرمال <code>0.01</code> در انرژی مربعی به وزنِ مؤثر <code>0.0001</code> می‌رسد، در حالی که قید عرضی معمولاً وزن مؤثر <code>25</code> دارد. بدون نرمال‌سازیِ مقیاس یا تحلیل حساسیت، انتخاب این وزن‌ها ممکن است کیفیتِ انطباق نوری را قربانی همواری و ثابت‌ماندن رأس‌ها کند؛ این یک نتیجهٔ بالقوه از کد است، نه اندازه‌گیری از خروجی اجراشده.[۱]</p>
+<p class="">نرمال هندسی هر رأس از همسایه‌ها و نرمال مثلث‌های مجاور با وزن زاویه‌ای ساخته می‌شود. تنظیم‌کنندهٔ ارتفاع از وزن‌های کتانژانسی استفاده می‌کند. در هر یک از ده تکرار بیرونی، ابتدا بیشینهٔ ارتفاع به صفر منتقل می‌شود، سپس نرمالِ هدف با ارتفاع جدید دوباره حساب و Ceres فراخوانی می‌شود. در این سطح از الگوریتم، معیار توقفِ نوری یا آزمون خطای تصویر وجود ندارد (<code>apps/caustic_design.cpp:670-694</code>).[۱]</p>
+<p class=""><strong>هشدار دربارهٔ پیاده‌سازی لاپلاسین:</strong> وزن‌های کتانژانسی با ترتیب لیستی از همسایه‌ها در <code>Mesh::compute_laplacian</code> ساخته می‌شوند، ولی <code>normal_integration::initialize_data</code> لیست همسایهٔ مستقلی از مجموعهٔ بدون ترتیب می‌سازد. هیچ تبدیلِ صریحی برای هم‌تراز کردن اندیسِ وزن‌ها با اندیسِ همسایه‌های تابع هزینه دیده نمی‌شود؛ بنابراین درست‌بودنِ ترم هموارسازی وابسته به تصادفِ ترتیب دو لیست و نیازمند آزمون است (<code>apps/normal_integration/mesh.cpp:287-341,426-523</code>؛ <code>normal_integration.cpp:352-370</code>).[۱]</p>
+<h2 id="s19">۸. بازتاب فرنل، جذب و تراز انرژیِ واقعی</h2>
+<p class="">قانون اسنل فقط مسیر را تعیین می‌کند، نه توان منتقل‌شده را. در هر مرز شفاف، بخشی از نور حتی در تابش عمودی بازتاب می‌شود. برای دو محیطِ بدون جذب و تابش عمودی، بازتاب توان چنین است:</p>
+<pre class="code code-text" dir="ltr">R_0 = ((n_g - n_a)/(n_g + n_a))²
+for n_g=1.55, n_a=1: R_0 ~= 0.04652
+
+if both interfaces are normally incident and mutually incoherent,
+zeroth-order one-pass transmission ~= (1-R_0)² ~= 0.9091</pre>
+<p class="">این تقریبِ عبور دو مرز، بازتاب‌های چندباره، پوشش‌های ضدبازتاب، جذب و زاویه‌دار بودن سطح دوم را کنار می‌گذارد؛ پس «بازده واقعی قطعه» نیست. برای تابش مایل، <code>R_s</code> و <code>R_p</code> متفاوت‌اند و عبور تابع زاویه و قطبش می‌شود. نزدیک زاویهٔ بحرانی، تلفات بازتابی اهمیت بیشتری دارند. تابع <code>fresnelMapping</code> هیچ‌یک از این‌ها را به چگالی مقصد بازنمی‌گرداند؛ بنابراین روشناییِ تصویر خروجی در پیش‌بینی برنامه با شار واقعی یکسان نیست.[۱][۶]</p>
+<p class="">در مادهٔ واقعی، جذب را می‌توان در تقریب ساده با <code>exp(-alpha l)</code> برای طول مسیر <code>l</code> داخل قطعه مدل کرد، و پراکندگی سطح، ناخالصی و زبری نیز کنتراست را کم می‌کنند. ضریب <code>alpha</code> و خواص سطح در این مخزن پارامتری نشده‌اند؛ تعیینشان نیازمند دادهٔ ماده و فرایند ساخت است. برای نور سفید، ضریب شکست و جذب تابع طول‌موج‌اند و تصویر در رنگ‌ها می‌تواند روی صفحه اندکی جدا شود (نابهنجاری رنگی). مقدار ثابت <code>1.55</code> فقط یک تقریب تک‌طول‌موج/میانگین است (<code>apps/caustic_design.cpp:667-668</code>).[۱][۹]</p>
+<h2 id="s20">۹. اندازهٔ منبع، اتاندو، موج و محدودیت تصویر</h2>
+<h3 id="s21">۹.۱ اندازهٔ زاویه‌ای منبع</h3>
+<p class="">اگر نور از گستره‌ای از زاویه‌ها وارد شود، هر «نقطهٔ سطح» به‌جای یک نقطهٔ تصویر، لکه‌ای از نقاط تصویر می‌دهد؛ در تقریب کوچک‌زاویه پهنای آن با فاصلهٔ سطح تا صفحه و پهنای زاویه‌ای منبع رشد می‌کند. این blur را نباید با بالا بردن <code>-res</code> اشتباه گرفت: <code>-res</code> فقط مش محاسباتی را ریزتر می‌کند، نه اتاندوی منبع را کمتر.[۷][۱۱]</p>
+<h3 id="s22">۹.۲ پراش، همدوسی و طول‌موج</h3>
+<p class="">مدل پرتو، تداخل و پراش را حذف می‌کند. ویژگی‌هایی در مقیاس طول‌موج یا ویژگی‌هایی که به دهانه و فاصله نسبت بسیار کوچکی دارند، بدون مدل موجی قابل پیش‌بینی دقیق نیستند. برای یک روزنهٔ دایره‌ای در شرایط کلاسیک تفکیک‌پذیری، پهنای زاویه‌ایِ مشخصه با <code>1.22 lambda / D</code> بیان می‌شود؛ <strong>این فرمول اندازهٔ دقیق پیکسل‌های کاستیک این قطعه نیست</strong>، فقط مرتبهٔ حد پراش را نشان می‌دهد. برای طراحی دقیق باید میدان مختلط روی سطح خروجی، انتشار فرنل یا معادلهٔ هلمهولتز، همدوسی و طیف منبع لحاظ شود.[۸][۱۰]</p>
+<h3 id="s23">۹.۳ جنس و ساخت</h3>
+<p class="">خطای شکل سطح، زبری، لبهٔ تیز، موج‌دارشدن به‌علت ریزشدن شبکه، حباب ماده، پوشش‌ها و دقت چاپ سه‌بعدی می‌توانند نقش را محو یا دگرگون کنند. در کاربرد اپتیکی باید نرخ خطای sag، شیب، زبری، کیفیت سطح ورودی/خروجی و نحوهٔ قرارگیری قطعه نسبت به صفحهٔ هدف با قرارداد واحدِ فیزیکی اندازه‌گیری و کنترل شود. این عوامل در تابع هدفِ فعلیِ کد فقط به‌صورت غیرمستقیم و ناکافی از راه هموارسازی ارتفاع حضور دارند.[۱][۴]</p>
+<h2 id="s24">۱۰. مدل سه‌بعدی صادرشده و آزمون هندسیِ ضخامت</h2>
+<p class="">خروجی OBJ سطحِ طراحی‌شده، سطحِ پشتیِ تخت و دیواره‌های پیرامونی را می‌نویسد (<code>apps/normal_integration/mesh.cpp:61-123,570-572</code>). این مرحله <strong>اثبات عملکرد اپتیکی</strong> نیست؛ صرفاً مدل هندسی برای ساخت یا رِی‌تریسینگ تولید می‌کند.[۱]</p>
+<p class="">در مختصات OBJ، اگر سطح طراحی‌شدهٔ داخلی ارتفاع‌هایی بین <code>h_min</code> و صفر داشته باشد و <code>H=-h_min</code>، سطح خمیده ارتفاع <code>z_front=-h</code> در بازهٔ <code>[0,H]</code> دارد و صفحهٔ تخت روی <code>z_back=H-thickness</code> می‌نشیند. پس کمینهٔ جداییِ عمودیِ دو سطح <code>thickness-H</code> است. برای اینکه صفحهٔ تخت در سراسر قطعه پایین‌تر از سطح خمیده بماند، شرط کافیِ ساده <code>thickness&gt;H</code> است؛ اگر <code>thickness&lt;=H</code>، امکان تماس یا تقاطع سطوح هست. این نتیجه مستقیماً از فرمول‌های صدور OBJ استخراج شده، نه از آزمون روی یک OBJ واقعی.[۱]</p>
+<p class="">تولید رأس‌های محیطی در <code>find_perimeter_vertices</code> دو گوشهٔ سمت راست را در دو پیمایش متوالی تکرار می‌کند؛ با مثلث‌های جانبیِ ساخته‌شده از جفت رأس‌های تکراری، احتمال وجود وجهِ صفرمساحت/غیرقابل‌اعتماد در خروجی هست. قبل از چاپ باید مش را از نظر بسته‌بودن، خودتقاطع، حجم مثبت، نرمال وجه‌ها و ضخامت حداقل بررسی کرد (<code>apps/normal_integration/mesh.cpp:39-59,105-118</code>).[۱]</p>
+<h2 id="s25">۱۱. اثر تک‌تک پارامترهای برنامه در فیزیک</h2>
+<table class="t">
+<thead><tr><th>پارامتر</th><th>اثر فیزیکی یا عددی</th><th>احتیاط</th></tr></thead>
+<tbody>
+<tr><td class="idcol"><code>-in_trg</code></td><td>شکلِ نسبی تابش‌گیری هدف</td><td>تصویر مربعی؛ خاکستری‌سازی/گامای فیزیکی تضمین نشده</td></tr>
+<tr><td class="idcol"><code>-in_src</code></td><td>شار مکانی ورودی</td><td>جهت نور همچنان موازی است</td></tr>
+<tr><td class="idcol"><code>-focal_l</code></td><td>مختصات <code>z</code> صفحهٔ نمایش</td><td>فاصلهٔ کانونیِ استاندارد نیست؛ زاویهٔ شکست را تغییر می‌دهد</td></tr>
+<tr><td class="idcol"><code>-res</code></td><td>تفکیک مش سطح فریم‌فرم</td><td>با اندازهٔ شبکهٔ OT که از تصویر می‌آید یکسان نیست</td></tr>
+<tr><td class="idcol"><code>-mesh_width</code></td><td>مقیاس مختصات مش</td><td>حل‌کنندهٔ OT مختصات را در <code>[0,1]</code> می‌بُرد؛ غیرواحد نیازمند بازبینی مقیاس است</td></tr>
+<tr><td class="idcol"><code>-thickness</code></td><td>جایگاه صفحهٔ تخت در OBJ</td><td>لزوماً «حداقل ضخامت» نیست؛ شرط بخش ۱۰ را چک کنید</td></tr>
+<tr><td class="idcol"><code>-ratio</code></td><td>کران نسبت چگالی‌ها</td><td>از رفتار نزدیک صفر/تاخوردگی می‌کاهد ولی الگو را تغییر می‌دهد</td></tr>
+<tr><td class="idcol"><code>-beta,-itr,-th</code></td><td>مسیر و توقف حل OT</td><td>همگراییِ سطح فیزیکی و کیفیت تصویر را تضمین نمی‌کند</td></tr>
+</tbody></table>
+<p class="">رابط خط فرمانِ <code>-mesh_width</code> در کد با مثال‌های README که <code>-width</code> نوشته‌اند متفاوت است؛ کلید ناشناخته در آن مثال‌ها بی‌اثر می‌ماند. از این مهم‌تر، <code>TransportMap::inv_impl</code> و <code>fwd_impl</code> هر ورودی را به <code>[0,1]</code> محدود می‌کنند؛ پس بزرگ‌کردن مش بدون بازتعریفِ مقیاسِ صفحهٔ هدف می‌تواند نگاشت را به لبه بچسباند (<code>otlib/transport_map.cpp:60-65,117-120</code>).[۱]</p>
+<p class="">بارگذاری RGB نیز نیازمند وارسی است: <code>load_image</code> در فایل <code>apps/common/image_utils.cpp:22-47</code> شرط <code>img.depth()==1</code> دارد، در حالی که depth در CImg عمقِ فضایی است نه تعداد کانال‌های رنگی؛ برای تصویر دوبعدیِ RGB این شرط معمولاً درست است و فقط کانال اول خوانده می‌شود. بنابراین نباید به فرمول وزن‌دارِ شاخهٔ دیگر برای RGB معمولی اعتماد کرد. همچنین min–max کردن شدت تصویر، نسبت فیزیکیِ روشناییِ زمینه و پیش‌زمینه را تغییر می‌دهد و کالیبراسیون ورودی باید جدا انجام شود.[۱]</p>
+<h2 id="s27">۱۲. طرح آزمون فیزیکیِ یک خروجی واقعی</h2>
+<p class="">در صورت ساخت/اجرای برنامه، اعتبارسنجی را به ترتیب زیر انجام دهید؛ این‌ها «آزمون‌های پیشنهادی» هستند و برای این گزارش اجرا نشده‌اند:</p>
+<ol><li><strong>بررسی ورودی و واحدها:</strong> چگالی غیرمنفی و انتگرال کل منبع و هدف؛ تعریف میلی‌متر یا متر برای <code>mesh_width</code> و <code>focal_l</code>؛ اندازهٔ پیکسلِ تصویر.</li><li><strong>بررسی نگاشت:</strong> برای سلول‌ها <code>det DT</code> مثبت، حداقلیِ قابل‌قبول و بدون وارون‌شدگی؛ آزمون عددیِ معادلهٔ بقای توان و فاصلهٔ هدف.</li><li><strong>بررسی شکست:</strong> از نرمال هر وجه و <code>I</code>, <code>T</code>، شرط اسنل، زوایای دو طرف، شکست کلی داخلی و شاخهٔ فیزیکیِ خروجی را محاسبه کنید.</li><li><strong>بررسی انتگرال‌پذیری:</strong> میدان <code>p=-N_x/N_z</code> و <code>q=-N_y/N_z</code> را روی مش محاسبه و curl گسسته و خطای نرمالِ به‌دست‌آمده بعد از Ceres را اندازه بگیرید.</li><li><strong>بررسی توان واقعی:</strong> بازتاب فرنل با دو قطبش، جذب حجمی، بازده انرژی و تعدد برخوردهای داخل جسم را به رِی‌تریسینگ اضافه کنید.</li><li><strong>بررسی OBJ:</strong> مانفولدبودن، ضخامت موضعی، خودتقاطع، نرمال‌ها و انطباق واحدهای فیزیکی را کنترل کنید.</li><li><strong>شبیه‌سازی مستقل:</strong> تعداد زیادی پرتو با منبعِ واقعی و طیف واقعی ردیابی کنید؛ histogram تابش‌گیری صفحه را با تصویر هدف و متریک‌های شار کل، RMSE نرمال‌شده و کنتراست مقایسه کنید. اگر ویژگی‌ها ریزند، انتشار موجی را نیز بسنجید.</li><li><strong>آزمایش ساخت:</strong> سطح ساخته‌شده و تصویر واقعی را اندازه بگیرید؛ خطاهای هم‌راستایی و فاصلهٔ صفحه را از خطای الگوریتم جدا کنید.[۱][۴]</li></ol>
+<h2 id="s28">۱۳. مهم‌ترین برداشت‌ها</h2>
+<ul><li>مسأله هم‌زمان سه قید دارد: <strong>بقای انرژی</strong> برای نگاشتِ شدت، <strong>قانون اسنل</strong> برای مسیر، و <strong>انتگرال‌پذیری</strong> برای وجود یک سطحِ پیوسته. هیچ‌کدام به‌تنهایی دیگری را تضمین نمی‌کند.[۲][۳]</li><li>در این مخزن حمل‌ونقل بهینهٔ شبکه‌ای، نقشهٔ اولیهٔ خوبی می‌سازد؛ ادغام نرمالِ Ceres آن را به یک سطح قابل‌ساخت نزدیک می‌کند، ولی نتیجه لزوماً حل دقیق اپتیکی نیست.[۱][۲]</li><li>کد فقط یک هندسهٔ ورودیِ موازی و یک ضریب شکستِ ثابت را پوشش می‌دهد؛ تلفات فرنل، اتاندوی منبع، پراش و پراکندگی طول‌موج در مدل طراحی اعمال نمی‌شوند.[۱][۶][۱۱]</li><li>معیار موفقیتِ واقعی، OBJ یا پایانِ Ceres نیست؛ <strong>تصویر رِی‌تریس‌شده/اندازه‌گیری‌شده، بازده توان، ضخامت و نبود شکست کلی/خودتقاطع</strong> است.[۱][۴]</li></ul>
+<h2 id="s29">Sources</h2>
+<p class="">[۱] https://github.com/dylanmsu/fast_caustic_design/tree/1d2aef2de86c823f36104b23c1478e2bb13f0b05 — Source repository commit 1d2aef2 [۲] https://www.labri.fr/perso/guenneba/TransportMaps_siga18.php — Nader and Guennebaud ۲۰۱۸ [۳] https://arxiv.org/abs/1510.01129 — Bosel and Gross ۲۰۱۶ [۴] https://www.cs.columbia.edu/~yonghao/tog14/yue-continuous-caustics-lens.pdf — Yue et al. ۲۰۱۴ [۵] https://openstax.org/books/physics/pages/16-2-refraction — OpenStax Refraction [۶] https://www.rp-photonics.com/fresnel_equations.html — RP Photonics Fresnel equations [۷] https://wp.optics.arizona.edu/jkoshel/etendue — University of Arizona Etendue [۸] https://openstax.org/books/university-physics-volume-3/pages/4-2-intensity-in-single-slit-diffraction — OpenStax diffraction [۹] https://openstax.org/books/university-physics-volume-3/pages/1-5-dispersion — OpenStax dispersion [۱۰] https://openstax.org/books/university-physics-volume-3/pages/4-5-circular-apertures-and-resolution — OpenStax circular aperture and resolution [۱۱] https://arxiv.org/abs/1705.04540 — Bosel Gross single freeform input wavefront [۱۲] https://www.rp-photonics.com/brightness.html — RP Photonics brightness and etendue</p>
+</body>
+</html>
