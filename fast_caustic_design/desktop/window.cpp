@@ -1,26 +1,34 @@
 #include "window.h"
+#include <QAction>
+#include <QApplication>
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QDoubleSpinBox>
+#include <QEvent>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QFont>
 #include <QFormLayout>
-#include <QGroupBox>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QImageReader>
+#include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
+#include <QMenuBar>
 #include <QMessageBox>
 #include <QPushButton>
-#include <QScrollArea>
+#include <QResizeEvent>
 #include <QSaveFile>
+#include <QScrollArea>
+#include <QSettings>
 #include <QSpinBox>
+#include <QSplitter>
+#include <QStatusBar>
 #include <QTextCursor>
 #include <QTextEdit>
 #include <QTimer>
@@ -32,18 +40,70 @@
 #endif
 
 namespace {
-QPushButton *button(const QString &text, const QString &name = {}) {
+class SectionToggleFilter : public QObject {
+public:
+    SectionToggleFilter(QLabel *header, QWidget *body, const QString &title, QObject *parent)
+        : QObject(parent), header_(header), body_(body), title_(title) {}
+protected:
+    bool eventFilter(QObject *obj, QEvent *event) override {
+        if (obj == header_ && event->type() == QEvent::MouseButtonRelease) {
+            const bool collapsed = !body_->isHidden();
+            body_->setVisible(!collapsed);
+            header_->setText((collapsed ? QStringLiteral("\u25b8  ") : QStringLiteral("\u25be  ")) + title_);
+            return true;
+        }
+        return QObject::eventFilter(obj, event);
+    }
+private:
+    QLabel *header_;
+    QWidget *body_;
+    QString title_;
+};
+
+QPushButton *makeButton(const QString &text, const QString &name = {}, const QString &variant = {}) {
     auto *b = new QPushButton(text);
     if (!name.isEmpty()) b->setObjectName(name);
-    b->setMinimumHeight(38);
+    if (!variant.isEmpty()) b->setProperty("variant", variant);
+    b->setMinimumHeight(34);
+    b->setCursor(Qt::PointingHandCursor);
     return b;
 }
-QGroupBox *group(const QString &title, QVBoxLayout **contents) {
-    auto *box = new QGroupBox(title);
-    *contents = new QVBoxLayout(box);
-    (*contents)->setSpacing(12);
-    return box;
+
+QFrame *makePanel(const QString &name = {}) {
+    auto *f = new QFrame;
+    if (!name.isEmpty()) f->setObjectName(name);
+    f->setProperty("role", QStringLiteral("panel"));
+    return f;
 }
+
+QFrame *makeStatCard(const QString &title, QLabel **valueOut) {
+    auto *card = new QFrame;
+    card->setProperty("role", QStringLiteral("statCard"));
+    auto *box = new QVBoxLayout(card);
+    box->setContentsMargins(12, 8, 12, 8);
+    box->setSpacing(2);
+    auto *lbl = new QLabel(title.toUpper());
+    lbl->setProperty("role", QStringLiteral("statLabel"));
+    auto *val = new QLabel(QStringLiteral("-"));
+    val->setProperty("role", QStringLiteral("statValue"));
+    box->addWidget(lbl);
+    box->addWidget(val);
+    *valueOut = val;
+    return card;
+}
+} // namespace
+
+QWidget *MainWindow::addCollapsibleSection(QVBoxLayout *parentLayout, const QString &title,
+                                           QWidget *body, bool startCollapsed) {
+    auto *header = new QLabel((startCollapsed ? QStringLiteral("\u25b8  ") : QStringLiteral("\u25be  ")) + title);
+    header->setProperty("role", QStringLiteral("section"));
+    header->setCursor(Qt::PointingHandCursor);
+    header->setToolTip(QStringLiteral("Click to expand or collapse this section."));
+    body->setVisible(!startCollapsed);
+    header->installEventFilter(new SectionToggleFilter(header, body, title, header));
+    parentLayout->addWidget(header);
+    parentLayout->addWidget(body);
+    return header;
 }
 
 MainWindow::MainWindow(const QString &solverPath, const QString &runsRoot,
@@ -53,261 +113,459 @@ MainWindow::MainWindow(const QString &solverPath, const QString &runsRoot,
     materials_ = builtinMaterials();
     customMaterials_ = loadCustomMaterials(customMaterialsPath_);
     for (const auto &m : customMaterials_) materials_.push_back(m);
+
+    QSettings prefs(QStringLiteral("CausticDesktop"), QStringLiteral("CausticDesktop"));
+    const QString savedTheme = prefs.value(QStringLiteral("theme"), QStringLiteral("light")).toString();
+    themeMode_ = (savedTheme == QStringLiteral("dark")) ? ThemeMode::Dark : ThemeMode::Light;
+
     setWindowTitle(QStringLiteral("Caustic Lens Designer"));
     setLocale(QLocale(QLocale::English, QLocale::UnitedStates));
-    setMinimumSize(850, 620);
-    resize(1120, 760);
+    setMinimumSize(860, 620);
+    resize(1220, 800);
     setLayoutDirection(Qt::LeftToRight);
-    setStyleSheet(QStringLiteral(R"(
-        QMainWindow { background: #f3f6f3; color: #20352e; }
-        QGroupBox { background: white; border: 1px solid #d9e3db; border-radius: 10px;
-                    margin-top: 0; padding: 30px 12px 12px; font-weight: 600; }
-        QGroupBox::title { subcontrol-origin: border; subcontrol-position: top left;
-                           left: 18px; top: 8px; padding: 2px 5px; background: white; }
-        QLabel { color: #20352e; }
-        QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QTextEdit {
-            border: 1px solid #cbd7ce; border-radius: 5px; padding: 6px; background: #fff; color: #20352e; }
-        QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus { border-color: #18755f; }
-        QPushButton { border: 1px solid #bbd0c1; border-radius: 6px; padding: 6px 12px;
-                      background: #eaf2eb; color: #20352e; }
-        QPushButton:hover { background: #dae9dc; }
-        QPushButton:disabled { color: #85928a; background: #f2f4f2; }
-        QPushButton#runButton { background: #146b58; color: white; border-color: #146b58; font-weight: 600; }
-        QPushButton#runButton:hover { background: #0d5647; }
-    )"));
+
+    // Menu bar (View -> Dark mode)
+    auto *viewMenu = menuBar()->addMenu(QStringLiteral("View"));
+    darkModeAction_ = viewMenu->addAction(QStringLiteral("Dark mode"));
+    darkModeAction_->setCheckable(true);
+    darkModeAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+T")));
+    darkModeAction_->setChecked(themeMode_ == ThemeMode::Dark);
+    connect(darkModeAction_, &QAction::toggled, this, [this](bool on) {
+        setThemeMode(on ? ThemeMode::Dark : ThemeMode::Light, true);
+    });
+
     auto *body = new QWidget(this);
+    body->setObjectName(QStringLiteral("centralwidget"));
     setCentralWidget(body);
-    auto *outer = new QVBoxLayout(body);
-    outer->setContentsMargins(20, 16, 20, 16);
-    auto *heading = new QLabel(QStringLiteral("Caustic Lens Design"));
-    QFont headingFont = heading->font();
-    headingFont.setPointSize(17);
-    headingFont.setBold(true);
-    heading->setFont(headingFont);
-    outer->addWidget(heading);
-    auto *subtitle = new QLabel(QStringLiteral("Choose a target image, run the local solver, and save the OBJ model. No browser or server required."));
-    subtitle->setWordWrap(true);
-    outer->addWidget(subtitle);
-    auto *columns = new QHBoxLayout();
-    columns->setSpacing(16);
-    outer->addLayout(columns, 1);
+    auto *root = new QVBoxLayout(body);
+    root->setContentsMargins(12, 10, 12, 10);
+    root->setSpacing(10);
+
+    // Compact top header row
+    auto *headerRow = new QHBoxLayout;
+    headerRow->setSpacing(12);
+    auto *titleBox = new QVBoxLayout;
+    titleBox->setSpacing(1);
+    auto *heading = new QLabel(QStringLiteral("Caustic Lens Designer"));
+    heading->setProperty("role", QStringLiteral("title"));
+    auto *subtitle = new QLabel(QStringLiteral("Freeform optical surface generator with Zemax export"));
+    subtitle->setProperty("role", QStringLiteral("hint"));
+    titleBox->addWidget(heading);
+    titleBox->addWidget(subtitle);
+    headerRow->addLayout(titleBox, 1);
+
+    themeToggleBtn_ = makeButton(themeMode_ == ThemeMode::Dark ? QStringLiteral("Light mode") : QStringLiteral("Dark mode"),
+                                 QStringLiteral("themeToggleButton"));
+    themeToggleBtn_->setToolTip(QStringLiteral("Toggle light / dark theme (Ctrl+Shift+T)"));
+    connect(themeToggleBtn_, &QPushButton::clicked, this, [this] {
+        setThemeMode(themeMode_ == ThemeMode::Dark ? ThemeMode::Light : ThemeMode::Dark, true);
+    });
+    headerRow->addWidget(themeToggleBtn_);
+    root->addLayout(headerRow);
+
+    // Main vertical splitter: [workspace + side panel] over [log console]
+    verticalSplit_ = new QSplitter(Qt::Vertical, body);
+    verticalSplit_->setHandleWidth(7);
+    verticalSplit_->setChildrenCollapsible(false);
+    verticalSplit_->setOpaqueResize(true);
+    root->addWidget(verticalSplit_, 1);
+
+    mainSplit_ = new QSplitter(Qt::Horizontal, verticalSplit_);
+    mainSplit_->setHandleWidth(7);
+    mainSplit_->setChildrenCollapsible(false);
+    mainSplit_->setOpaqueResize(true);
+
+    // ---------- LEFT: Workspace card (stat cards + preview + export actions) ----------
+    auto *workspacePanel = makePanel(QStringLiteral("workspacePanel"));
+    workspacePanel->setMinimumWidth(360);
+    auto *wsLayout = new QVBoxLayout(workspacePanel);
+    wsLayout->setContentsMargins(14, 14, 14, 14);
+    wsLayout->setSpacing(12);
+
+    auto *statsRow = new QHBoxLayout;
+    statsRow->setSpacing(10);
+    statsRow->addWidget(makeStatCard(QStringLiteral("Aperture"), &statAperture_), 1);
+    statsRow->addWidget(makeStatCard(QStringLiteral("Optics"), &statOptics_), 1);
+    statsRow->addWidget(makeStatCard(QStringLiteral("Material"), &statMaterial_), 1);
+    wsLayout->addLayout(statsRow);
+
+    preview_ = new QLabel(QStringLiteral("Choose a target image to preview it here"));
+    preview_->setProperty("role", QStringLiteral("preview"));
+    preview_->setAlignment(Qt::AlignCenter);
+    preview_->setMinimumHeight(200);
+    preview_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    wsLayout->addWidget(preview_, 1);
+
+    status_ = new QLabel(QStringLiteral("Choose a target image to begin."));
+    status_->setObjectName(QStringLiteral("runStatus"));
+    status_->setWordWrap(true);
+    wsLayout->addWidget(status_);
+
+    resultPath_ = new QLabel;
+    resultPath_->setProperty("role", QStringLiteral("hint"));
+    resultPath_->setWordWrap(true);
+    resultPath_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    wsLayout->addWidget(resultPath_);
+
+    auto *actions = new QHBoxLayout;
+    actions->setSpacing(8);
+    save_ = makeButton(QStringLiteral("Save OBJ"));
+    save_->setToolTip(QStringLiteral("Save centered solid OBJ (mm) for CAD / Zemax Non-Sequential mode."));
+    save_->setEnabled(false);
+    actions->addWidget(save_);
+    connect(save_, &QPushButton::clicked, this, [this] {
+        const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("Save OBJ model"),
+                                                          QDir::homePath() + "/caustic-lens.obj", QStringLiteral("OBJ (*.obj)"),
+                                                          nullptr, QFileDialog::DontUseNativeDialog);
+        if (!path.isEmpty() && !saveModel(path)) QMessageBox::warning(this, QStringLiteral("Save error"), status_->text());
+    });
+
+    saveStl_ = makeButton(QStringLiteral("Save STL (Zemax)"), QStringLiteral("saveStlButton"));
+    saveStl_->setToolTip(QStringLiteral("Save watertight binary STL (mm) for Zemax CAD Part: STL import."));
+    saveStl_->setEnabled(false);
+    actions->addWidget(saveStl_);
+    connect(saveStl_, &QPushButton::clicked, this, [this] {
+        const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("Save Zemax STL"),
+                                                          QDir::homePath() + "/caustic-lens.stl", QStringLiteral("STL (*.stl)"),
+                                                          nullptr, QFileDialog::DontUseNativeDialog);
+        if (!path.isEmpty() && !saveFile(stlPath_, path, QStringLiteral("Zemax STL model saved.")))
+            QMessageBox::warning(this, QStringLiteral("Save error"), status_->text());
+    });
+
+    saveDat_ = makeButton(QStringLiteral("Save Grid Sag (.DAT)"), QStringLiteral("saveDatButton"));
+    saveDat_->setToolTip(QStringLiteral("Save Zemax Sequential Mode Grid Sag .DAT file (units: mm)."));
+    saveDat_->setEnabled(false);
+    actions->addWidget(saveDat_);
+    connect(saveDat_, &QPushButton::clicked, this, [this] {
+        const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("Save Zemax Grid Sag"),
+                                                          QDir::homePath() + "/caustic-lens-grid-sag.dat", QStringLiteral("Zemax Grid Sag (*.dat *.DAT)"),
+                                                          nullptr, QFileDialog::DontUseNativeDialog);
+        if (!path.isEmpty() && !saveFile(datPath_, path, QStringLiteral("Zemax Grid Sag (.DAT) saved.")))
+            QMessageBox::warning(this, QStringLiteral("Save error"), status_->text());
+    });
+
+    actions->addStretch();
+    cancel_ = makeButton(QStringLiteral("Stop calculation"), QStringLiteral("cancelButton"), QStringLiteral("danger"));
+    cancel_->setEnabled(false);
+#ifdef Q_OS_UNIX
+    if (::kill(::getpid(), 0) != 0) {
+        cancel_->hide();
+        cancel_->setToolTip(QStringLiteral("This environment does not allow stopping the solver process."));
+    }
+#endif
+    actions->addWidget(cancel_);
+    wsLayout->addLayout(actions);
+
+    connect(cancel_, &QPushButton::clicked, this, [this] {
+        if (process_ && process_->state() != QProcess::NotRunning) {
+            cancelRequested_ = true;
+            cancel_->setEnabled(false);
+            status_->setText(QStringLiteral("Stop request sent..."));
+            process_->terminate();
+            QTimer::singleShot(2000, this, [this] {
+                if (process_ && process_->state() != QProcess::NotRunning && cancelRequested_) process_->kill();
+            });
+            QTimer::singleShot(4000, this, [this] {
+                if (process_ && process_->state() != QProcess::NotRunning && cancelRequested_)
+                    status_->setText(QStringLiteral("Unable to stop the solver in this environment; wait for it to finish."));
+            });
+        }
+    });
+
+    // ---------- RIGHT: Collapsible Side Panel + pinned Build button ----------
+    auto *sidePanel = makePanel(QStringLiteral("sidePanel"));
+    sidePanel->setMinimumWidth(360);
+    sidePanel->setMaximumWidth(640);
+    auto *sideOuter = new QVBoxLayout(sidePanel);
+    sideOuter->setContentsMargins(12, 10, 12, 12);
+    sideOuter->setSpacing(10);
 
     auto *scroll = new QScrollArea;
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
-    auto *inputPanel = new QWidget;
-    auto *inputLayout = new QVBoxLayout(inputPanel);
-    inputLayout->setContentsMargins(0, 4, 0, 4);
-    inputLayout->setSpacing(15);
-    scroll->setWidget(inputPanel);
-    auto *controls = new QWidget;
-    auto *controlColumn = new QVBoxLayout(controls);
-    controlColumn->setContentsMargins(0, 0, 0, 0);
-    controlColumn->addWidget(scroll, 1);
-    columns->addWidget(controls, 5);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    auto *scrollContent = new QWidget;
+    auto *sections = new QVBoxLayout(scrollContent);
+    sections->setContentsMargins(0, 0, 4, 0);
+    sections->setSpacing(6);
+    scroll->setWidget(scrollContent);
+    sideOuter->addWidget(scroll, 1);
 
-    QVBoxLayout *imageLayout;
-    inputLayout->addWidget(group(QStringLiteral("1 · Target pattern"), &imageLayout));
-    auto *targetRow = new QHBoxLayout();
+    // 1. Target pattern
+    auto *targetBody = new QWidget;
+    auto *targetLayout = new QVBoxLayout(targetBody);
+    targetLayout->setContentsMargins(0, 4, 0, 6);
+    targetLayout->setSpacing(6);
+    auto *targetRow = new QHBoxLayout;
     target_ = new QLineEdit;
-    target_->setObjectName("targetPath");
+    target_->setObjectName(QStringLiteral("targetPath"));
     target_->setPlaceholderText(QStringLiteral("Square PNG, JPG or WebP image"));
     targetRow->addWidget(target_, 1);
-    auto *browse = button(QStringLiteral("Choose image"));
+    auto *browse = makeButton(QStringLiteral("Browse"));
     targetRow->addWidget(browse);
-    imageLayout->addLayout(targetRow);
+    targetLayout->addLayout(targetRow);
     connect(browse, &QPushButton::clicked, this, [this] { chooseImage(target_); });
     connect(target_, &QLineEdit::textChanged, this, [this](const QString &path) { updatePreview(path); });
     auto *samples = new QHBoxLayout;
-    samples->addWidget(new QLabel(QStringLiteral("Sample images:")));
+    auto *sampleLbl = new QLabel(QStringLiteral("Samples:"));
+    sampleLbl->setProperty("role", QStringLiteral("hint"));
+    samples->addWidget(sampleLbl);
     for (const auto &item : {qMakePair(QStringLiteral("Ring"), QStringLiteral("ring.png")),
                              qMakePair(QStringLiteral("Einstein"), QStringLiteral("einstein.png"))}) {
-        auto *sample = button(item.first);
+        auto *sample = makeButton(item.first);
+        sample->setMinimumHeight(28);
         const QString path = QDir(samplesRoot).filePath(item.second);
         sample->setEnabled(QFileInfo::exists(path));
         connect(sample, &QPushButton::clicked, this, [this, path] { target_->setText(path); });
         samples->addWidget(sample);
     }
     samples->addStretch();
-    imageLayout->addLayout(samples);
-    preview_ = new QLabel(QStringLiteral("Image preview"));
-    preview_->setAlignment(Qt::AlignCenter);
-    preview_->setMinimumHeight(175);
-    preview_->setStyleSheet(QStringLiteral("background:#f0f4f0;border:1px dashed #c9d5cb;border-radius:5px;"));
-    imageLayout->addWidget(preview_);
+    targetLayout->addLayout(samples);
+    addCollapsibleSection(sections, QStringLiteral("TARGET PATTERN"), targetBody, false);
 
-    QVBoxLayout *sourceLayout;
-    inputLayout->addWidget(group(QStringLiteral("2 · Source distribution (optional)"), &sourceLayout));
+    // 2. Source distribution
+    auto *sourceBody = new QWidget;
+    auto *sourceLayout = new QVBoxLayout(sourceBody);
+    sourceLayout->setContentsMargins(0, 4, 0, 6);
+    sourceLayout->setSpacing(6);
     auto *sourceRow = new QHBoxLayout;
     source_ = new QLineEdit;
-    source_->setObjectName("sourcePath");
-    source_->setPlaceholderText(QStringLiteral("Empty = uniform source with parallel illumination"));
+    source_->setObjectName(QStringLiteral("sourcePath"));
+    source_->setPlaceholderText(QStringLiteral("Empty = uniform illumination"));
     sourceRow->addWidget(source_, 1);
-    auto *sourceBrowse = button(QStringLiteral("Browse"));
+    auto *sourceBrowse = makeButton(QStringLiteral("Browse"));
     sourceRow->addWidget(sourceBrowse);
-    auto *clearSource = button(QStringLiteral("Clear"));
+    auto *clearSource = makeButton(QStringLiteral("Clear"));
     sourceRow->addWidget(clearSource);
     sourceLayout->addLayout(sourceRow);
     connect(sourceBrowse, &QPushButton::clicked, this, [this] { chooseImage(source_); });
     connect(clearSource, &QPushButton::clicked, source_, &QLineEdit::clear);
-    auto *sourceNote = new QLabel(QStringLiteral("This image changes only the spatial intensity of the source, not the direction of light."));
+    auto *sourceNote = new QLabel(QStringLiteral("Optional spatial intensity mask for the light source."));
+    sourceNote->setProperty("role", QStringLiteral("hint"));
     sourceNote->setWordWrap(true);
     sourceLayout->addWidget(sourceNote);
+    addCollapsibleSection(sections, QStringLiteral("SOURCE DISTRIBUTION"), sourceBody, true);
 
-    QVBoxLayout *settingsLayout;
-    inputLayout->addWidget(group(QStringLiteral("3 · Optical geometry and solver settings (mm)"), &settingsLayout));
-    auto *fields = new QFormLayout;
-    fields->setSpacing(10);
-    imageSize_ = new QComboBox;
-    for (int size : {64, 128, 256, 512}) imageSize_->addItem(QString::number(size) + QStringLiteral(" × ") + QString::number(size) + QStringLiteral(" px"), size);
-    imageSize_->setCurrentIndex(1);
-    fields->addRow(QStringLiteral("Computation image size (px)"), imageSize_);
-    resolution_ = new QSpinBox;
-    resolution_->setObjectName("resolution");
-    resolution_->setRange(8, 512);
-    resolution_->setValue(64);
-    resolution_->setSuffix(QStringLiteral(" verts"));
-    fields->addRow(QStringLiteral("Lens mesh resolution (per side)"), resolution_);
+    // 3. Lens geometry
+    auto *geomBody = new QWidget;
+    auto *geomForm = new QFormLayout(geomBody);
+    geomForm->setContentsMargins(0, 4, 0, 6);
+    geomForm->setSpacing(8);
     shape_ = new QComboBox;
-    shape_->setObjectName("lensShape");
+    shape_->setObjectName(QStringLiteral("lensShape"));
     shape_->addItem(QStringLiteral("Rectangle"), QStringLiteral("rect"));
     shape_->addItem(QStringLiteral("Circle / Ellipse"), QStringLiteral("circle"));
-    fields->addRow(QStringLiteral("Lens frame shape"), shape_);
+    geomForm->addRow(QStringLiteral("Frame shape"), shape_);
     lensWidth_ = new QDoubleSpinBox;
-    lensWidth_->setObjectName("lensWidth");
+    lensWidth_->setObjectName(QStringLiteral("lensWidth"));
     lensWidth_->setRange(0.1, 10000.0);
     lensWidth_->setDecimals(3);
     lensWidth_->setSingleStep(1.0);
     lensWidth_->setValue(50.0);
     lensWidth_->setSuffix(QStringLiteral(" mm"));
-    lensWidth_->setToolTip(QStringLiteral("Lens width (or diameter for a circle) in millimeters."));
-    fields->addRow(QStringLiteral("Lens width / diameter (mm)"), lensWidth_);
+    geomForm->addRow(QStringLiteral("Width / diameter (mm)"), lensWidth_);
     lensHeight_ = new QDoubleSpinBox;
-    lensHeight_->setObjectName("lensHeight");
+    lensHeight_->setObjectName(QStringLiteral("lensHeight"));
     lensHeight_->setRange(0.1, 10000.0);
     lensHeight_->setDecimals(3);
     lensHeight_->setSingleStep(1.0);
     lensHeight_->setValue(50.0);
     lensHeight_->setSuffix(QStringLiteral(" mm"));
-    lensHeight_->setToolTip(QStringLiteral("Lens height in mm (equal to width for a circle; different for an ellipse)."));
-    fields->addRow(QStringLiteral("Lens height (mm)"), lensHeight_);
+    geomForm->addRow(QStringLiteral("Height (mm)"), lensHeight_);
     thickness_ = new QDoubleSpinBox;
     thickness_->setRange(0.05, 500.0);
     thickness_->setDecimals(3);
     thickness_->setSingleStep(0.5);
     thickness_->setValue(5.0);
     thickness_->setSuffix(QStringLiteral(" mm"));
-    fields->addRow(QStringLiteral("Minimum lens thickness (mm)"), thickness_);
+    geomForm->addRow(QStringLiteral("Min thickness (mm)"), thickness_);
+    resolution_ = new QSpinBox;
+    resolution_->setObjectName(QStringLiteral("resolution"));
+    resolution_->setRange(8, 512);
+    resolution_->setValue(64);
+    resolution_->setSuffix(QStringLiteral(" verts"));
+    geomForm->addRow(QStringLiteral("Mesh resolution"), resolution_);
+    addCollapsibleSection(sections, QStringLiteral("LENS GEOMETRY"), geomBody, false);
+
+    // 4. Optics & Material
+    auto *optBody = new QWidget;
+    auto *optForm = new QFormLayout(optBody);
+    optForm->setContentsMargins(0, 4, 0, 6);
+    optForm->setSpacing(8);
     focal_ = new QDoubleSpinBox;
-    focal_->setObjectName("focalLength");
+    focal_->setObjectName(QStringLiteral("focalLength"));
     focal_->setRange(0.2, 100000.0);
     focal_->setDecimals(3);
     focal_->setSingleStep(5.0);
     focal_->setValue(100.0);
     focal_->setSuffix(QStringLiteral(" mm"));
-    focal_->setToolTip(QStringLiteral("Focal length / projection screen distance f in millimeters."));
-    fields->addRow(QStringLiteral("Focal length / screen distance f (mm)"), focal_);
+    optForm->addRow(QStringLiteral("Focal length f (mm)"), focal_);
     fNumberLabel_ = new QLabel(QStringLiteral("f/2.00"));
-    fNumberLabel_->setObjectName("fNumberLabel");
-    fields->addRow(QStringLiteral("Effective f-number (f/#)"), fNumberLabel_);
+    fNumberLabel_->setObjectName(QStringLiteral("fNumberLabel"));
+    optForm->addRow(QStringLiteral("Effective f/#"), fNumberLabel_);
     wavelength_ = new QDoubleSpinBox;
-    wavelength_->setObjectName("wavelengthNm");
+    wavelength_->setObjectName(QStringLiteral("wavelengthNm"));
     wavelength_->setRange(150.0, 20000.0);
     wavelength_->setDecimals(1);
     wavelength_->setSingleStep(10.0);
     wavelength_->setValue(587.6);
     wavelength_->setSuffix(QStringLiteral(" nm"));
-    wavelength_->setToolTip(QStringLiteral("Design wavelength in nanometers (e.g. 532 nm green laser, 587.6 nm d-line, 632.8 nm He-Ne)."));
-    fields->addRow(QStringLiteral("Design wavelength (nm)"), wavelength_);
+    optForm->addRow(QStringLiteral("Wavelength (nm)"), wavelength_);
     material_ = new QComboBox;
-    material_->setObjectName("materialPreset");
-    material_->setMinimumWidth(180);
-    fields->addRow(QStringLiteral("Lens material (Zemax)"), material_);
+    material_->setObjectName(QStringLiteral("materialPreset"));
+    material_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    material_->setMinimumContentsLength(14);
+    optForm->addRow(QStringLiteral("Material (Zemax)"), material_);
     auto *matButtons = new QHBoxLayout;
-    auto *importAgfBtn = button(QStringLiteral("Import Zemax .AGF…"), QStringLiteral("importAgfButton"));
-    importAgfBtn->setMinimumHeight(30);
-    importAgfBtn->setToolTip(QStringLiteral("Load any Zemax OpticStudio .AGF glass catalog (SCHOTT, OHARA, HOYA, CDGM, etc.)."));
-    auto *addCustomBtn = button(QStringLiteral("Add custom…"), QStringLiteral("addCustomMaterialButton"));
-    addCustomBtn->setMinimumHeight(30);
-    addCustomBtn->setToolTip(QStringLiteral("Create and save a custom material with name, n_d, and Abbe number V_d."));
+    matButtons->setSpacing(6);
+    auto *importAgfBtn = makeButton(QStringLiteral("Import .AGF"), QStringLiteral("importAgfButton"));
+    importAgfBtn->setMinimumHeight(28);
+    importAgfBtn->setToolTip(QStringLiteral("Load any Zemax OpticStudio .AGF glass catalog."));
+    auto *addCustomBtn = makeButton(QStringLiteral("Add custom"), QStringLiteral("addCustomMaterialButton"));
+    addCustomBtn->setMinimumHeight(28);
+    addCustomBtn->setToolTip(QStringLiteral("Define and save a custom material."));
     matButtons->addWidget(importAgfBtn);
     matButtons->addWidget(addCustomBtn);
-    fields->addRow(QString(), matButtons);
+    optForm->addRow(QString(), matButtons);
     materialInfo_ = new QLabel;
-    materialInfo_->setObjectName("materialInfo");
+    materialInfo_->setObjectName(QStringLiteral("materialInfo"));
+    materialInfo_->setProperty("role", QStringLiteral("hint"));
     materialInfo_->setWordWrap(true);
-    materialInfo_->setStyleSheet(QStringLiteral("color:#4e635a; font-weight:400; font-size:11px;"));
-    fields->addRow(QString(), materialInfo_);
+    optForm->addRow(QString(), materialInfo_);
     ior_ = new QDoubleSpinBox;
-    ior_->setObjectName("refractiveIndex");
+    ior_->setObjectName(QStringLiteral("refractiveIndex"));
     ior_->setRange(1.01, 5.0);
     ior_->setDecimals(5);
     ior_->setSingleStep(0.01);
     ior_->setValue(1.5400);
-    ior_->setToolTip(QStringLiteral("Dimensionless refractive index n(lambda) computed from the selected material or entered manually."));
-    fields->addRow(QStringLiteral("Refractive index n (unitless)"), ior_);
+    optForm->addRow(QStringLiteral("Refractive index n"), ior_);
     srcDist_ = new QDoubleSpinBox;
-    srcDist_->setObjectName("sourceDistance");
+    srcDist_->setObjectName(QStringLiteral("sourceDistance"));
     srcDist_->setRange(0.0, 100000.0);
     srcDist_->setDecimals(3);
     srcDist_->setSingleStep(10.0);
     srcDist_->setValue(0.0);
     srcDist_->setSuffix(QStringLiteral(" mm"));
     srcDist_->setSpecialValueText(QStringLiteral("Infinity (collimated)"));
-    srcDist_->setToolTip(QStringLiteral("Distance from the point light source to the lens (0 = collimated parallel rays)."));
-    fields->addRow(QStringLiteral("Source distance (mm)"), srcDist_);
+    optForm->addRow(QStringLiteral("Source distance (mm)"), srcDist_);
+    addCollapsibleSection(sections, QStringLiteral("OPTICS & MATERIAL"), optBody, false);
+
+    // 5. Target screen
+    auto *trgBody = new QWidget;
+    auto *trgForm = new QFormLayout(trgBody);
+    trgForm->setContentsMargins(0, 4, 0, 6);
+    trgForm->setSpacing(8);
     trgWidth_ = new QDoubleSpinBox;
-    trgWidth_->setObjectName("targetWidth");
+    trgWidth_->setObjectName(QStringLiteral("targetWidth"));
     trgWidth_->setRange(0.1, 50000.0);
     trgWidth_->setDecimals(3);
     trgWidth_->setSingleStep(5.0);
     trgWidth_->setValue(50.0);
     trgWidth_->setSuffix(QStringLiteral(" mm"));
-    fields->addRow(QStringLiteral("Target pattern width (mm)"), trgWidth_);
+    trgForm->addRow(QStringLiteral("Target width (mm)"), trgWidth_);
     trgHeight_ = new QDoubleSpinBox;
-    trgHeight_->setObjectName("targetHeight");
+    trgHeight_->setObjectName(QStringLiteral("targetHeight"));
     trgHeight_->setRange(0.1, 50000.0);
     trgHeight_->setDecimals(3);
     trgHeight_->setSingleStep(5.0);
     trgHeight_->setValue(50.0);
     trgHeight_->setSuffix(QStringLiteral(" mm"));
-    fields->addRow(QStringLiteral("Target pattern height (mm)"), trgHeight_);
+    trgForm->addRow(QStringLiteral("Target height (mm)"), trgHeight_);
     trgOffX_ = new QDoubleSpinBox;
-    trgOffX_->setObjectName("targetOffsetX");
+    trgOffX_->setObjectName(QStringLiteral("targetOffsetX"));
     trgOffX_->setRange(-50000.0, 50000.0);
     trgOffX_->setDecimals(3);
     trgOffX_->setSingleStep(1.0);
     trgOffX_->setValue(0.0);
     trgOffX_->setSuffix(QStringLiteral(" mm"));
-    fields->addRow(QStringLiteral("Target X offset (mm)"), trgOffX_);
+    trgForm->addRow(QStringLiteral("X offset (mm)"), trgOffX_);
     trgOffY_ = new QDoubleSpinBox;
-    trgOffY_->setObjectName("targetOffsetY");
+    trgOffY_->setObjectName(QStringLiteral("targetOffsetY"));
     trgOffY_->setRange(-50000.0, 50000.0);
     trgOffY_->setDecimals(3);
     trgOffY_->setSingleStep(1.0);
     trgOffY_->setValue(0.0);
     trgOffY_->setSuffix(QStringLiteral(" mm"));
-    fields->addRow(QStringLiteral("Target Y offset (mm)"), trgOffY_);
+    trgForm->addRow(QStringLiteral("Y offset (mm)"), trgOffY_);
+    addCollapsibleSection(sections, QStringLiteral("TARGET SCREEN"), trgBody, true);
+
+    // 6. Solver settings
+    auto *solBody = new QWidget;
+    auto *solForm = new QFormLayout(solBody);
+    solForm->setContentsMargins(0, 4, 0, 6);
+    solForm->setSpacing(8);
+    imageSize_ = new QComboBox;
+    for (int size : {64, 128, 256, 512}) {
+        imageSize_->addItem(QString::number(size) + QStringLiteral(" × ") + QString::number(size) + QStringLiteral(" px"), size);
+    }
+    imageSize_->setCurrentIndex(1);
+    solForm->addRow(QStringLiteral("Image size (px)"), imageSize_);
     outerIterations_ = new QSpinBox;
-    outerIterations_->setObjectName("outerIterations");
+    outerIterations_->setObjectName(QStringLiteral("outerIterations"));
     outerIterations_->setRange(1, 50);
     outerIterations_->setValue(10);
     outerIterations_->setSuffix(QStringLiteral(" iter"));
-    fields->addRow(QStringLiteral("Outer surface iterations"), outerIterations_);
+    solForm->addRow(QStringLiteral("Outer iterations"), outerIterations_);
     iterations_ = new QSpinBox;
-    iterations_->setObjectName("iterations");
+    iterations_->setObjectName(QStringLiteral("iterations"));
     iterations_->setRange(10, 2000);
     iterations_->setValue(200);
     iterations_->setSuffix(QStringLiteral(" iter"));
-    fields->addRow(QStringLiteral("Max OT solver iterations"), iterations_);
+    solForm->addRow(QStringLiteral("Max OT iterations"), iterations_);
     contrast_ = new QDoubleSpinBox;
     contrast_->setRange(2, 10000);
     contrast_->setDecimals(1);
     contrast_->setValue(200);
-    contrast_->setToolTip(QStringLiteral("Maximum allowed brightness ratio (unitless) in the target density."));
-    fields->addRow(QStringLiteral("Brightness ratio limit (unitless)"), contrast_);
-    settingsLayout->addLayout(fields);
+    solForm->addRow(QStringLiteral("Brightness ratio"), contrast_);
+    addCollapsibleSection(sections, QStringLiteral("SOLVER SETTINGS"), solBody, true);
 
+    sections->addStretch();
+
+    // Pinned primary action button (always visible!)
+    run_ = makeButton(QStringLiteral("Build lens model"), QStringLiteral("runButton"), QStringLiteral("primary"));
+    run_->setMinimumHeight(42);
+    sideOuter->addWidget(run_);
+    connect(run_, &QPushButton::clicked, this, &MainWindow::startDesign);
+
+    mainSplit_->addWidget(workspacePanel);
+    mainSplit_->addWidget(sidePanel);
+    mainSplit_->setStretchFactor(0, 1);
+    mainSplit_->setStretchFactor(1, 0);
+    mainSplit_->setSizes({760, 440});
+
+    // ---------- BOTTOM: Solver Log Console ----------
+    auto *consolePanel = makePanel(QStringLiteral("consolePanel"));
+    consolePanel->setMinimumHeight(90);
+    auto *consoleLayout = new QVBoxLayout(consolePanel);
+    consoleLayout->setContentsMargins(12, 8, 12, 10);
+    consoleLayout->setSpacing(6);
+    auto *consoleHeader = new QHBoxLayout;
+    auto *logTitle = new QLabel(QStringLiteral("SOLVER LOG"));
+    logTitle->setProperty("role", QStringLiteral("section"));
+    consoleHeader->addWidget(logTitle, 1);
+    auto *clearLog = makeButton(QStringLiteral("Clear"), QString(), QStringLiteral("link"));
+    clearLog->setMinimumHeight(24);
+    consoleHeader->addWidget(clearLog);
+    consoleLayout->addLayout(consoleHeader);
+    log_ = new QTextEdit;
+    log_->setObjectName(QStringLiteral("solverLog"));
+    log_->setReadOnly(true);
+    log_->setLayoutDirection(Qt::LeftToRight);
+    log_->setPlaceholderText(QStringLiteral("Solver log appears here."));
+    consoleLayout->addWidget(log_, 1);
+    connect(clearLog, &QPushButton::clicked, log_, &QTextEdit::clear);
+
+    verticalSplit_->addWidget(mainSplit_);
+    verticalSplit_->addWidget(consolePanel);
+    verticalSplit_->setStretchFactor(0, 1);
+    verticalSplit_->setStretchFactor(1, 0);
+    verticalSplit_->setSizes({580, 150});
+
+    // Status bar note
+    statusBar()->showMessage(QStringLiteral("Prototype: verify optical quality and thickness with ray tracing (Zemax) before fabrication."));
+
+    // Signals for live updates
+    connect(shape_, qOverload<int>(&QComboBox::currentIndexChanged), this, [this] { updateOpticalReadout(); });
     connect(focal_, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this] { updateOpticalReadout(); });
     connect(lensWidth_, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this] { updateOpticalReadout(); });
     connect(lensHeight_, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this] { updateOpticalReadout(); });
@@ -321,103 +579,11 @@ MainWindow::MainWindow(const QString &solverPath, const QString &runsRoot,
             material_->setCurrentIndex(material_->count() - 1);
             material_->blockSignals(false);
             materialInfo_->setText(QStringLiteral("Manual refractive index override (custom n)."));
-            materialInfo_->setStyleSheet(QStringLiteral("color:#4e635a; font-weight:400; font-size:11px;"));
+            materialInfo_->setStyleSheet(QString());
         }
+        updateOpticalReadout();
     });
-    rebuildMaterialList(QStringLiteral("SLA_CLEAR"));
-    updateOpticalReadout();
-    run_ = button(QStringLiteral("Build lens model"), QStringLiteral("runButton"));
-    run_->setMinimumHeight(46);
-    controlColumn->addWidget(run_);
-    connect(run_, &QPushButton::clicked, this, &MainWindow::startDesign);
-    inputLayout->addStretch();
 
-    QVBoxLayout *results;
-    auto *resultsBox = group(QStringLiteral("4 · Status and output"), &results);
-    columns->addWidget(resultsBox, 4);
-    status_ = new QLabel(QStringLiteral("Choose a target image to begin."));
-    status_->setObjectName("runStatus");
-    status_->setWordWrap(true);
-    status_->setMinimumHeight(65);
-    results->addWidget(status_);
-    resultPath_ = new QLabel;
-    resultPath_->setWordWrap(true);
-    resultPath_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    results->addWidget(resultPath_);
-    auto *actions = new QHBoxLayout;
-    save_ = button(QStringLiteral("Save OBJ"));
-    save_->setToolTip(QStringLiteral("Save centered solid OBJ (mm) for CAD / Zemax Non-Sequential mode."));
-    save_->setEnabled(false);
-    actions->addWidget(save_);
-    connect(save_, &QPushButton::clicked, this, [this] {
-        const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("Save OBJ model"),
-                                                          QDir::homePath() + "/caustic-lens.obj", QStringLiteral("OBJ (*.obj)"),
-                                                          nullptr, QFileDialog::DontUseNativeDialog);
-        if (!path.isEmpty() && !saveModel(path)) QMessageBox::warning(this, QStringLiteral("Save error"), status_->text());
-    });
-    saveStl_ = button(QStringLiteral("Save STL (Zemax)"));
-    saveStl_->setObjectName("saveStlButton");
-    saveStl_->setToolTip(QStringLiteral("Save watertight binary STL (mm) for Zemax CAD Part: STL import."));
-    saveStl_->setEnabled(false);
-    actions->addWidget(saveStl_);
-    connect(saveStl_, &QPushButton::clicked, this, [this] {
-        const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("Save Zemax STL"),
-                                                          QDir::homePath() + "/caustic-lens.stl", QStringLiteral("STL (*.stl)"),
-                                                          nullptr, QFileDialog::DontUseNativeDialog);
-        if (!path.isEmpty() && !saveFile(stlPath_, path, QStringLiteral("Zemax STL model saved.")))
-            QMessageBox::warning(this, QStringLiteral("Save error"), status_->text());
-    });
-    saveDat_ = button(QStringLiteral("Save Grid Sag (.DAT)"));
-    saveDat_->setObjectName("saveDatButton");
-    saveDat_->setToolTip(QStringLiteral("Save Zemax Sequential Mode Grid Sag .DAT file (units: mm)."));
-    saveDat_->setEnabled(false);
-    actions->addWidget(saveDat_);
-    connect(saveDat_, &QPushButton::clicked, this, [this] {
-        const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("Save Zemax Grid Sag"),
-                                                          QDir::homePath() + "/caustic-lens-grid-sag.dat", QStringLiteral("Zemax Grid Sag (*.dat *.DAT)"),
-                                                          nullptr, QFileDialog::DontUseNativeDialog);
-        if (!path.isEmpty() && !saveFile(datPath_, path, QStringLiteral("Zemax Grid Sag (.DAT) saved.")))
-            QMessageBox::warning(this, QStringLiteral("Save error"), status_->text());
-    });
-    cancel_ = button(QStringLiteral("Stop calculation"));
-    cancel_->setEnabled(false);
-#ifdef Q_OS_UNIX
-    if (::kill(::getpid(), 0) != 0) {
-        cancel_->hide();
-        cancel_->setToolTip(QStringLiteral("This environment does not allow stopping the solver process."));
-    }
-#endif
-    actions->addWidget(cancel_);
-    results->addLayout(actions);
-    connect(cancel_, &QPushButton::clicked, this, [this] {
-        if (process_ && process_->state() != QProcess::NotRunning) {
-            cancelRequested_ = true;
-            cancel_->setEnabled(false);
-            status_->setText(QStringLiteral("Stop request sent…"));
-            process_->terminate();
-            QTimer::singleShot(2000, this, [this] {
-                if (process_ && process_->state() != QProcess::NotRunning && cancelRequested_) process_->kill();
-            });
-            QTimer::singleShot(4000, this, [this] {
-                if (process_ && process_->state() != QProcess::NotRunning && cancelRequested_)
-                    status_->setText(QStringLiteral("Unable to stop the solver in this environment; wait for it to finish."));
-            });
-        }
-    });
-    log_ = new QTextEdit;
-    log_->setObjectName("solverLog");
-    log_->setReadOnly(true);
-    log_->setLayoutDirection(Qt::LeftToRight);
-    log_->setPlaceholderText(QStringLiteral("Solver log appears here."));
-    QFont mono = log_->font();
-    mono.setFamilies({QStringLiteral("DejaVu Sans Mono"), QStringLiteral("Consolas"), QStringLiteral("monospace")});
-    mono.setPointSize(9);
-    log_->setFont(mono);
-    results->addWidget(log_, 1);
-    auto *caution = new QLabel(QStringLiteral("Note: This is a prototype. Check lens thickness and optical quality with ray tracing before fabrication."));
-    caution->setWordWrap(true);
-    caution->setStyleSheet(QStringLiteral("color:#6a6752;"));
-    results->addWidget(caution);
     process_ = new QProcess(this);
     process_->setProcessChannelMode(QProcess::MergedChannels);
     connect(process_, &QProcess::readyReadStandardOutput, this, &MainWindow::appendOutput);
@@ -429,6 +595,38 @@ MainWindow::MainWindow(const QString &solverPath, const QString &runsRoot,
             cancel_->setEnabled(false);
         }
     });
+
+    setThemeMode(themeMode_, false);
+    rebuildMaterialList(QStringLiteral("SLA_CLEAR"));
+    updateOpticalReadout();
+}
+
+void MainWindow::setThemeMode(ThemeMode mode, bool persist) {
+    themeMode_ = mode;
+    if (auto *app = qobject_cast<QApplication *>(QCoreApplication::instance())) {
+        applyTheme(app, mode);
+    } else {
+        applyTheme(this, mode);
+    }
+    if (darkModeAction_) {
+        darkModeAction_->blockSignals(true);
+        darkModeAction_->setChecked(mode == ThemeMode::Dark);
+        darkModeAction_->blockSignals(false);
+    }
+    if (themeToggleBtn_) {
+        themeToggleBtn_->setText(mode == ThemeMode::Dark ? QStringLiteral("Light mode") : QStringLiteral("Dark mode"));
+    }
+    if (persist) {
+        QSettings prefs(QStringLiteral("CausticDesktop"), QStringLiteral("CausticDesktop"));
+        prefs.setValue(QStringLiteral("theme"), mode == ThemeMode::Dark ? QStringLiteral("dark") : QStringLiteral("light"));
+    }
+}
+
+void MainWindow::resizeEvent(QResizeEvent *event) {
+    QMainWindow::resizeEvent(event);
+    if (!previewPath_.isEmpty()) {
+        updatePreview(previewPath_);
+    }
 }
 
 void MainWindow::chooseImage(QLineEdit *field) {
@@ -439,25 +637,43 @@ void MainWindow::chooseImage(QLineEdit *field) {
 }
 
 void MainWindow::updatePreview(const QString &path) {
+    previewPath_ = path;
     QImageReader reader(path);
     reader.setAutoTransform(true);
     const QImage image = reader.read();
     if (image.isNull()) {
         preview_->setPixmap(QPixmap());
-        preview_->setText(QStringLiteral("Image preview"));
+        preview_->setText(QStringLiteral("Choose a target image to preview it here"));
         return;
     }
+    const QSize targetSize = preview_->size().boundedTo(QSize(900, 900)).expandedTo(QSize(180, 180)) - QSize(16, 16);
     preview_->setText(QString());
-    preview_->setPixmap(QPixmap::fromImage(image.scaled(290, 175, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+    preview_->setPixmap(QPixmap::fromImage(image.scaled(targetSize, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
 }
 
 void MainWindow::updateOpticalReadout() {
-    const double aperture = qMin(lensWidth_->value(), lensHeight_->value());
-    if (aperture > 0.0 && focal_->value() > 0.0) {
-        fNumberLabel_->setText(QStringLiteral("f/%1").arg(focal_->value() / aperture, 0, 'f', 2));
+    const double w = lensWidth_->value();
+    const double h = lensHeight_->value();
+    const double f = focal_->value();
+    const double aperture = qMin(w, h);
+    const bool isCircle = (shape_->currentData().toString() == QStringLiteral("circle"));
+    if (aperture > 0.0 && f > 0.0) {
+        fNumberLabel_->setText(QStringLiteral("f/%1").arg(f / aperture, 0, 'f', 2));
+        statOptics_->setText(QStringLiteral("f/%1  ·  f = %2 mm").arg(f / aperture, 0, 'f', 2).arg(f, 0, 'f', 1));
     } else {
         fNumberLabel_->setText(QStringLiteral("N/A"));
+        statOptics_->setText(QStringLiteral("N/A"));
     }
+    if (isCircle) {
+        statAperture_->setText(qAbs(w - h) < 1e-4
+            ? QStringLiteral("\u00d8 %1 mm  ·  Circle").arg(w, 0, 'f', 1)
+            : QStringLiteral("%1 × %2 mm  ·  Ellipse").arg(w, 0, 'f', 1).arg(h, 0, 'f', 1));
+    } else {
+        statAperture_->setText(QStringLiteral("%1 × %2 mm  ·  Rect").arg(w, 0, 'f', 1).arg(h, 0, 'f', 1));
+    }
+    const int matIdx = material_->currentData().toInt();
+    const QString matName = (matIdx >= 0 && matIdx < materials_.size()) ? materials_[matIdx].name : QStringLiteral("CUSTOM");
+    statMaterial_->setText(QStringLiteral("%1  ·  n = %2").arg(matName).arg(ior_->value(), 0, 'f', 4));
 }
 
 void MainWindow::rebuildMaterialList(const QString &selectName) {
@@ -480,7 +696,8 @@ void MainWindow::applySelectedMaterial() {
     const int idx = material_->currentData().toInt();
     if (idx < 0 || idx >= materials_.size()) {
         materialInfo_->setText(QStringLiteral("Manual refractive index override (custom n)."));
-        materialInfo_->setStyleSheet(QStringLiteral("color:#4e635a; font-weight:400; font-size:11px;"));
+        materialInfo_->setStyleSheet(QString());
+        updateOpticalReadout();
         return;
     }
     const OpticalMaterial &m = materials_[idx];
@@ -493,26 +710,21 @@ void MainWindow::applySelectedMaterial() {
         ior_->blockSignals(false);
     }
     QString info;
-    if (m.vd > 0.0) {
-        info += QStringLiteral("V_d = %1").arg(m.vd, 0, 'f', 1);
-    }
+    if (m.vd > 0.0) info += QStringLiteral("V_d = %1").arg(m.vd, 0, 'f', 1);
     if (m.minWavelengthUm > 0.0 && m.maxWavelengthUm > 0.0) {
         if (!info.isEmpty()) info += QStringLiteral(" | ");
         info += QStringLiteral("Range: %1-%2 nm")
                     .arg(m.minWavelengthUm * 1000.0, 0, 'f', 0)
                     .arg(m.maxWavelengthUm * 1000.0, 0, 'f', 0);
     }
-    const bool inRange = m.isWavelengthInRange(wlNm);
-    if (!inRange) {
-        info += QStringLiteral(" | Warning: wavelength outside material transmission band");
-        materialInfo_->setStyleSheet(QStringLiteral("color:#9a4412; font-weight:500; font-size:11px;"));
-    } else if (!ok) {
-        info += QStringLiteral(" | Warning: invalid dispersion at this wavelength");
-        materialInfo_->setStyleSheet(QStringLiteral("color:#9a4412; font-weight:500; font-size:11px;"));
+    if (!m.isWavelengthInRange(wlNm) || !ok) {
+        info += QStringLiteral(" | Outside transmission band");
+        materialInfo_->setStyleSheet(QStringLiteral("color:%1;").arg(statusColor(themeMode_, QStringLiteral("warning"))));
     } else {
-        materialInfo_->setStyleSheet(QStringLiteral("color:#4e635a; font-weight:400; font-size:11px;"));
+        materialInfo_->setStyleSheet(QString());
     }
     materialInfo_->setText(info);
+    updateOpticalReadout();
 }
 
 void MainWindow::importZemaxCatalog() {
@@ -557,11 +769,11 @@ void MainWindow::addCustomMaterial() {
     auto *ndSpin = new QDoubleSpinBox;
     ndSpin->setRange(1.01, 5.0);
     ndSpin->setDecimals(5);
-    ndSpin->setValue(1.52);
+    ndSpin->setValue(1.54);
     auto *vdSpin = new QDoubleSpinBox;
     vdSpin->setRange(5.0, 150.0);
     vdSpin->setDecimals(2);
-    vdSpin->setValue(50.0);
+    vdSpin->setValue(45.0);
     layout->addRow(QStringLiteral("Material name"), nameEdit);
     layout->addRow(QStringLiteral("Catalog"), catalogEdit);
     layout->addRow(QStringLiteral("Refractive index n_d (587.6 nm)"), ndSpin);
@@ -657,7 +869,8 @@ void MainWindow::startDesign() {
     run_->setEnabled(false);
     cancel_->setEnabled(true);
     cancelRequested_ = false;
-    status_->setText(QStringLiteral("Calculating…"));
+    status_->setText(QStringLiteral("Calculating..."));
+    status_->setStyleSheet(QStringLiteral("color:%1;").arg(statusColor(themeMode_, QStringLiteral("info"))));
     resultPath_->setText(QStringLiteral("Run directory: ") + QDir::toNativeSeparators(currentDir_));
     process_->setWorkingDirectory(currentDir_);
     process_->start(solver.absoluteFilePath(), solverArguments(settings, QStringLiteral("target.png"), sourceArg, QStringLiteral("output.obj")));
@@ -687,11 +900,13 @@ void MainWindow::finished(int code, QProcess::ExitStatus exitStatus) {
     const QString datOutput = QDir(currentDir_).filePath(QStringLiteral("zemax_grid_sag.dat"));
     if (cancelRequested_ && exitStatus == QProcess::CrashExit) {
         status_->setText(QStringLiteral("Calculation stopped."));
+        status_->setStyleSheet(QStringLiteral("color:%1;").arg(statusColor(themeMode_, QStringLiteral("warning"))));
     } else if (code == 0 && exitStatus == QProcess::NormalExit && QFileInfo(output).size() > 0) {
         outputPath_ = output;
         stlPath_ = QFileInfo(stlOutput).size() > 0 ? stlOutput : QString();
         datPath_ = QFileInfo(datOutput).size() > 0 ? datOutput : QString();
         status_->setText(QStringLiteral("Model is ready"));
+        status_->setStyleSheet(QStringLiteral("color:%1; font-weight:bold;").arg(statusColor(themeMode_, QStringLiteral("success"))));
         resultPath_->setText(QStringLiteral("Output: ") + QDir::toNativeSeparators(output));
         save_->setEnabled(true);
         saveStl_->setEnabled(!stlPath_.isEmpty());
@@ -713,6 +928,7 @@ void MainWindow::finished(int code, QProcess::ExitStatus exitStatus) {
             if (!reason.isEmpty()) break;
         }
         status_->setText(QStringLiteral("Calculation failed (exit code %1). %2").arg(code).arg(reason));
+        status_->setStyleSheet(QStringLiteral("color:%1; font-weight:bold;").arg(statusColor(themeMode_, QStringLiteral("error"))));
         resultPath_->setText(QStringLiteral("Error log: ") + QDir::toNativeSeparators(QDir(currentDir_).filePath("run.log")));
     }
     cancelRequested_ = false;

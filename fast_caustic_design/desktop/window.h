@@ -4,15 +4,19 @@
 #include <QString>
 #include "design.h"
 #include "materials.h"
+#include "theme.h"
 
-class QLineEdit;
-class QLabel;
-class QPushButton;
-class QTextEdit;
-class QSpinBox;
-class QDoubleSpinBox;
-class QComboBox;
+class QAction;
 class QCloseEvent;
+class QComboBox;
+class QDoubleSpinBox;
+class QLabel;
+class QLineEdit;
+class QPushButton;
+class QSpinBox;
+class QSplitter;
+class QTextEdit;
+class QVBoxLayout;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -21,8 +25,11 @@ public:
                         const QString &samplesRoot, QWidget *parent = nullptr);
     bool saveModel(const QString &destination);
     bool saveFile(const QString &sourcePath, const QString &destination, const QString &okMessage);
+    ThemeMode themeMode() const { return themeMode_; }
+    void setThemeMode(ThemeMode mode, bool persist = true);
 protected:
     void closeEvent(QCloseEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
 private:
     void startDesign();
     void appendOutput();
@@ -34,6 +41,8 @@ private:
     void importZemaxCatalog();
     void addCustomMaterial();
     void chooseImage(QLineEdit *field);
+    QWidget *addCollapsibleSection(QVBoxLayout *parentLayout, const QString &title, QWidget *body, bool startCollapsed = false);
+
     QString solverPath_;
     QString runsRoot_;
     QString customMaterialsPath_;
@@ -41,10 +50,18 @@ private:
     QString outputPath_;
     QString stlPath_;
     QString datPath_;
+    QString previewPath_;
+    ThemeMode themeMode_ = ThemeMode::Light;
     QVector<OpticalMaterial> materials_;
     QVector<OpticalMaterial> customMaterials_;
     bool cancelRequested_ = false;
+
+    QAction *darkModeAction_ = nullptr;
+    QPushButton *themeToggleBtn_ = nullptr;
+    QSplitter *mainSplit_ = nullptr;
+    QSplitter *verticalSplit_ = nullptr;
     QProcess *process_ = nullptr;
+
     QLineEdit *target_ = nullptr;
     QLineEdit *source_ = nullptr;
     QLabel *preview_ = nullptr;
@@ -52,7 +69,11 @@ private:
     QLabel *resultPath_ = nullptr;
     QLabel *fNumberLabel_ = nullptr;
     QLabel *materialInfo_ = nullptr;
+    QLabel *statAperture_ = nullptr;
+    QLabel *statOptics_ = nullptr;
+    QLabel *statMaterial_ = nullptr;
     QTextEdit *log_ = nullptr;
+
     QSpinBox *resolution_ = nullptr;
     QSpinBox *iterations_ = nullptr;
     QSpinBox *outerIterations_ = nullptr;
@@ -71,6 +92,7 @@ private:
     QComboBox *material_ = nullptr;
     QDoubleSpinBox *contrast_ = nullptr;
     QComboBox *imageSize_ = nullptr;
+
     QPushButton *run_ = nullptr;
     QPushButton *cancel_ = nullptr;
     QPushButton *save_ = nullptr;
