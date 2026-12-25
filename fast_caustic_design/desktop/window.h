@@ -5,6 +5,7 @@
 #include "design.h"
 #include "materials.h"
 #include "theme.h"
+#include "zemax_export.h"
 
 class QAction;
 class QCloseEvent;
@@ -40,6 +41,7 @@ private:
     void applySelectedMaterial();
     void importZemaxCatalog();
     void addCustomMaterial();
+    void exportZemaxProject();
     void chooseImage(QLineEdit *field);
     QWidget *addCollapsibleSection(QVBoxLayout *parentLayout, const QString &title, QWidget *body, bool startCollapsed = false);
 
@@ -51,6 +53,9 @@ private:
     QString stlPath_;
     QString datPath_;
     QString previewPath_;
+    DesignSettings lastSettings_;
+    double lastAbbe_ = 45.0;
+    QString lastCatalog_;
     ThemeMode themeMode_ = ThemeMode::Light;
     QVector<OpticalMaterial> materials_;
     QVector<OpticalMaterial> customMaterials_;
@@ -98,4 +103,5 @@ private:
     QPushButton *save_ = nullptr;
     QPushButton *saveStl_ = nullptr;
     QPushButton *saveDat_ = nullptr;
+    QPushButton *exportZemax_ = nullptr;
 };

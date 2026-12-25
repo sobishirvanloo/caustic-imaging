@@ -244,6 +244,12 @@ MainWindow::MainWindow(const QString &solverPath, const QString &runsRoot,
             QMessageBox::warning(this, QStringLiteral("Save error"), status_->text());
     });
 
+    exportZemax_ = makeButton(QStringLiteral("Export Zemax Project"), QStringLiteral("exportZemaxButton"), QStringLiteral("primary"));
+    exportZemax_->setToolTip(QStringLiteral("Export a complete Zemax OpticStudio project folder (STL, OBJ, Grid Sag .DAT, ZPL macro, ZOS-API Python script, config JSON, and instructions)."));
+    exportZemax_->setEnabled(false);
+    actions->addWidget(exportZemax_);
+    connect(exportZemax_, &QPushButton::clicked, this, [this] { exportZemaxProject(); });
+
     actions->addStretch();
     cancel_ = makeButton(QStringLiteral("Stop calculation"), QStringLiteral("cancelButton"), QStringLiteral("danger"));
     cancel_->setEnabled(false);
@@ -813,6 +819,7 @@ void MainWindow::startDesign() {
     save_->setEnabled(false);
     saveStl_->setEnabled(false);
     saveDat_->setEnabled(false);
+    exportZemax_->setEnabled(false);
     resultPath_->clear();
     if (target_->text().trimmed().isEmpty()) {
         status_->setText(QStringLiteral("Choose a target image first."));
@@ -865,6 +872,9 @@ void MainWindow::startDesign() {
     settings.contrastLimit = contrast_->value();
     settings.stlOutput = QStringLiteral("output.stl");
     settings.zemaxDatOutput = QStringLiteral("zemax_grid_sag.dat");
+    lastSettings_ = settings;
+    lastAbbe_ = (matIdx >= 0 && matIdx < materials_.size()) ? materials_[matIdx].vd : 45.0;
+    lastCatalog_ = (matIdx >= 0 && matIdx < materials_.size()) ? materials_[matIdx].catalog : QStringLiteral("CUSTOM");
     log_->clear();
     run_->setEnabled(false);
     cancel_->setEnabled(true);
@@ -911,6 +921,7 @@ void MainWindow::finished(int code, QProcess::ExitStatus exitStatus) {
         save_->setEnabled(true);
         saveStl_->setEnabled(!stlPath_.isEmpty());
         saveDat_->setEnabled(!datPath_.isEmpty());
+        exportZemax_->setEnabled(true);
     } else {
         QString reason;
         const auto lines = log_->toPlainText().split('\n', Qt::SkipEmptyParts);
@@ -936,6 +947,31 @@ void MainWindow::finished(int code, QProcess::ExitStatus exitStatus) {
 
 bool MainWindow::saveModel(const QString &destination) {
     return saveFile(outputPath_, destination, QStringLiteral("OBJ model saved."));
+}
+
+void MainWindow::exportZemaxProject() {
+    if (outputPath_.isEmpty() || !QFileInfo::exists(outputPath_)) return;
+    const QString folder = QFileDialog::getExistingDirectory(
+        this, QStringLiteral("Select Folder for Complete Zemax Project"),
+        QDir::homePath(), QFileDialog::ShowDirsOnly | QFileDialog::DontUseNativeDialog);
+    if (folder.isEmpty()) return;
+    ZemaxExportOptions opts;
+    opts.settings = lastSettings_;
+    opts.abbeNumber = lastAbbe_;
+    opts.materialCatalog = lastCatalog_;
+    opts.objSourcePath = outputPath_;
+    opts.stlSourcePath = stlPath_;
+    opts.datSourcePath = datPath_;
+    QString err;
+    if (!exportZemaxProjectPackage(folder, opts, &err)) {
+        status_->setText(err);
+        status_->setStyleSheet(QStringLiteral("color:%1; font-weight:bold;").arg(statusColor(themeMode_, QStringLiteral("error"))));
+        QMessageBox::warning(this, QStringLiteral("Zemax export error"), err);
+        return;
+    }
+    status_->setText(QStringLiteral("Complete Zemax project exported."));
+    status_->setStyleSheet(QStringLiteral("color:%1; font-weight:bold;").arg(statusColor(themeMode_, QStringLiteral("success"))));
+    resultPath_->setText(QStringLiteral("Zemax project: ") + QDir::toNativeSeparators(folder));
 }
 
 bool MainWindow::saveFile(const QString &sourcePath, const QString &destination, const QString &okMessage) {

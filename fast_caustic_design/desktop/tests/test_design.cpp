@@ -3,6 +3,7 @@
 #include <QTemporaryDir>
 #include "design.h"
 #include "materials.h"
+#include "zemax_export.h"
 
 class DesignTest : public QObject {
     Q_OBJECT
@@ -13,6 +14,7 @@ private slots:
     void forwardsSettingsAsSeparateArguments();
     void computesDispersionForBuiltinMaterials();
     void parsesZemaxAgfCatalogAndSavesCustomJson();
+    void exportsCompleteZemaxProjectPackage();
 };
 
 void DesignTest::convertsSquareImageToSmallGrayscalePng() {
@@ -158,6 +160,57 @@ void DesignTest::parsesZemaxAgfCatalogAndSavesCustomJson() {
     const auto reloaded = loadCustomMaterials(jsonPath);
     QCOMPARE(reloaded.size(), 2);
     QCOMPARE(reloaded[0].name, QStringLiteral("TEST_SELLMEIER"));
+}
+
+void DesignTest::exportsCompleteZemaxProjectPackage() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString obj = dir.filePath("src.obj");
+    const QString stl = dir.filePath("src.stl");
+    const QString dat = dir.filePath("src.dat");
+    for (const QString &p : {obj, stl, dat}) {
+        QFile f(p);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("dummy");
+    }
+    ZemaxExportOptions opts;
+    opts.settings.shape = QStringLiteral("circle");
+    opts.settings.lensWidth = 50.0;
+    opts.settings.lensHeight = 50.0;
+    opts.settings.thickness = 5.0;
+    opts.settings.focalLength = 100.0;
+    opts.settings.wavelengthNm = 532.0;
+    opts.settings.refractiveIndex = 1.54;
+    opts.settings.materialName = QStringLiteral("SLA_CLEAR");
+    opts.settings.targetWidth = 60.0;
+    opts.settings.targetHeight = 60.0;
+    opts.abbeNumber = 45.0;
+    opts.materialCatalog = QStringLiteral("3D_PRINT");
+    opts.objSourcePath = obj;
+    opts.stlSourcePath = stl;
+    opts.datSourcePath = dat;
+    const QString outDir = dir.filePath("zemax_proj");
+    QString err;
+    QVERIFY2(exportZemaxProjectPackage(outDir, opts, &err), qPrintable(err));
+    for (const QString &name : {QStringLiteral("caustic_lens.stl"),
+                                QStringLiteral("caustic_lens.obj"),
+                                QStringLiteral("caustic_lens_grid_sag.dat"),
+                                QStringLiteral("build_caustic_project.ZPL"),
+                                QStringLiteral("build_caustic_project.py"),
+                                QStringLiteral("caustic_project_config.json"),
+                                QStringLiteral("README_ZEMAX.txt")}) {
+        QVERIFY2(QFileInfo::exists(QDir(outDir).filePath(name)), qPrintable(name));
+    }
+    QFile zpl(QDir(outDir).filePath("build_caustic_project.ZPL"));
+    QVERIFY(zpl.open(QIODevice::ReadOnly));
+    const QByteArray zplText = zpl.readAll();
+    QVERIFY(zplText.contains("NOBJ(1)"));
+    QVERIFY(zplText.contains("NSC_SRCE"));
+    QVERIFY(zplText.contains("NSC_STLS"));
+    QVERIFY(zplText.contains("SETNSCPROPERTY 1, 2, 1, 0, \"caustic_lens.stl\""));
+    QVERIFY(zplText.contains("NSC_DETE"));
+    QVERIFY(zplText.contains("NSTR"));
+    QVERIFY(zplText.contains("0.532000"));
 }
 QTEST_MAIN(DesignTest)
 #include "test_design.moc"
