@@ -207,7 +207,7 @@ void DesignTest::exportsCompleteZemaxProjectPackage() {
     QVERIFY(zplText.contains("SYSP 201, 1"));
     QVERIFY(zplText.contains("SYSP 202, 1, 0.532000"));
     QVERIFY(zplText.contains("SYSP 200, 1"));
-    QVERIFY(zplText.contains("NOBJ(1)"));
+    QVERIFY(zplText.contains("num_obj = NOBJ(1)"));
     QVERIFY(zplText.contains("NSC_SRCE"));
     QVERIFY(zplText.contains("NSC_STLO"));
     QVERIFY(zplText.contains("SETNSCPROPERTY 1, 2, 1, 0, \"caustic_lens.stl\""));

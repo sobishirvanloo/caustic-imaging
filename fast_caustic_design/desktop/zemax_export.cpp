@@ -102,9 +102,9 @@ QString generateZplMacro(const ZemaxExportOptions &opt) {
     ts << "SYSP 200, 1\n\n";
 
     ts << "! Ensure 3 objects exist in Non-Sequential Component Editor (surface 1)\n";
-    ts << "nobj = NOBJ(1)\n";
-    ts << "IF (nobj < 3)\n";
-    ts << "    FOR i, 1, 3 - nobj, 1\n";
+    ts << "num_obj = NOBJ(1)\n";
+    ts << "IF (num_obj < 3)\n";
+    ts << "    FOR i, 1, 3 - num_obj, 1\n";
     ts << "        INSERTOBJECT 1, 1\n";
     ts << "    NEXT\n";
     ts << "ENDIF\n\n";
