@@ -22,13 +22,18 @@ struct HashPair {
     }
 };
 
+enum class LensShape {
+    Rect,
+    Circle
+};
+
 class Mesh {
     private:
-        void generate_structured_mesh(int nx, int ny, double width, double height, std::vector<std::vector<unsigned int>> &triangles, std::vector<std::vector<double>> &points);
+        void generate_structured_mesh(int nx, int ny, double width, double height, LensShape shape, std::vector<std::vector<unsigned int>> &triangles, std::vector<std::vector<double>> &points);
         void generate_poked_mesh(int nx, int ny, double width, double height, std::vector<std::vector<unsigned int>> &triangles, std::vector<std::vector<double>> &points);
 
     public:
-        Mesh(double width, double height, int res_x, int res_y);
+        Mesh(double width, double height, int res_x, int res_y, LensShape shape = LensShape::Rect);
         Mesh(std::vector<std::vector<double>> points, std::vector<std::vector<unsigned int>> triangles);
         ~Mesh();
 
@@ -49,6 +54,7 @@ class Mesh {
 
         int res_x;
         int res_y;
+        LensShape shape = LensShape::Rect;
 
         void build_adjacency_lookups();
         bool is_boundary_vertex(int vertex_index, std::vector<std::pair<int, int>>& boundary_edges);

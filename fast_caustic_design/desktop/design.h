@@ -5,6 +5,9 @@ struct DesignSettings {
     int resolution = 64;
     double focalLength = 1.5;
     double thickness = 0.3;
+    double lensWidth = 1.0;
+    double lensHeight = 1.0;
+    QString shape = QStringLiteral("rect");
     int iterations = 200;
     double contrastLimit = 200.0;
 };

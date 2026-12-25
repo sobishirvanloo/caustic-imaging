@@ -61,11 +61,17 @@ void DesignTest::forwardsSettingsAsSeparateArguments() {
     settings.resolution = 12;
     settings.focalLength = 1.5;
     settings.thickness = 0.3;
+    settings.lensWidth = 2.5;
+    settings.lensHeight = 1.8;
+    settings.shape = QStringLiteral("circle");
     settings.iterations = 40;
     settings.contrastLimit = 200;
     const QStringList args = solverArguments(settings, QStringLiteral("target.png"),
                                               QStringLiteral("source.png"), QStringLiteral("output.obj"));
     QCOMPARE(args.mid(args.indexOf(QStringLiteral("-res")), 2), QStringList({QStringLiteral("-res"), QStringLiteral("12")}));
+    QCOMPARE(args.mid(args.indexOf(QStringLiteral("-mesh_width")), 2), QStringList({QStringLiteral("-mesh_width"), QStringLiteral("2.5")}));
+    QCOMPARE(args.mid(args.indexOf(QStringLiteral("-mesh_height")), 2), QStringList({QStringLiteral("-mesh_height"), QStringLiteral("1.8")}));
+    QCOMPARE(args.mid(args.indexOf(QStringLiteral("-shape")), 2), QStringList({QStringLiteral("-shape"), QStringLiteral("circle")}));
     QCOMPARE(args.mid(args.indexOf(QStringLiteral("-itr")), 2), QStringList({QStringLiteral("-itr"), QStringLiteral("40")}));
     QCOMPARE(args.mid(args.indexOf(QStringLiteral("-in_src")), 2), QStringList({QStringLiteral("-in_src"), QStringLiteral("source.png")}));
     QCOMPARE(args.mid(args.indexOf(QStringLiteral("-output")), 2), QStringList({QStringLiteral("-output"), QStringLiteral("output.obj")}));

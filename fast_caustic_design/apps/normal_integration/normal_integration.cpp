@@ -407,9 +407,12 @@ std::vector<std::vector<double>> normal_integration::calculate_vertex_normals(Me
 void normal_integration::perform_normal_integration(Mesh &mesh, std::vector<std::vector<double>> &desired_normals) {
     //mesh.calculate_vertex_laplacians();
     
-    // make a copy of the original positions of the vertices
-    for (int i = 0; i < mesh.source_points.size(); i++) {
-        x_sources.push_back(mesh.source_points[i]);
+    // make a copy of the original positions of the vertices once
+    if (x_sources.empty()) {
+        x_sources.reserve(mesh.source_points.size());
+        for (int i = 0; i < mesh.source_points.size(); i++) {
+            x_sources.push_back(mesh.source_points[i]);
+        }
     }
 
     // put all positions in one big list that we access later

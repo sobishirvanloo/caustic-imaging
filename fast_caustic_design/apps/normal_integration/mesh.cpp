@@ -1,6 +1,6 @@
 #include "mesh.h"
 
-Mesh::Mesh(double width, double height, int res_x, int res_y)
+Mesh::Mesh(double width, double height, int res_x, int res_y, LensShape shape)
 {
     // set physical size of mesh
     this->width = width;
@@ -9,8 +9,9 @@ Mesh::Mesh(double width, double height, int res_x, int res_y)
     // set poisson domain resolution
     this->res_x = res_x;
     this->res_y = res_y;
+    this->shape = shape;
 
-    generate_structured_mesh(res_x, res_y, width, height, this->triangles, this->source_points);
+    generate_structured_mesh(res_x, res_y, width, height, shape, this->triangles, this->source_points);
 
     //generate_poked_mesh(res_x, res_y, width, height, this->triangles, this->source_points);
     
@@ -37,29 +38,38 @@ Mesh::~Mesh()
 }
 
 void find_perimeter_vertices(int nx, int ny, std::vector<size_t> &perimeter_vertices) {
-    // Top row
-    for (size_t i = 0; i < nx; ++i) {
-        perimeter_vertices.push_back(i);
+    perimeter_vertices.clear();
+    if (nx < 2 || ny < 2) {
+        return;
     }
 
-    // Right column
-    for (size_t i = nx - 1; i < nx * ny; i += nx) {
-        perimeter_vertices.push_back(i);
+    // Top row: x = 0 .. nx-1
+    for (int x = 0; x < nx; ++x) {
+        perimeter_vertices.push_back(static_cast<size_t>(x));
     }
 
-    // Bottom row
-    for (size_t i = nx * (ny - 1) + nx - 1; i > nx * (ny - 1) - 1; --i) {
-        perimeter_vertices.push_back(i);
+    // Right column: y = 1 .. ny-1 (skip top-right corner already added)
+    for (int y = 1; y < ny; ++y) {
+        perimeter_vertices.push_back(static_cast<size_t>(y * nx + (nx - 1)));
     }
 
-    // Left column
-    for (size_t i = nx * (ny - 1) - nx; i > nx - 1; i -= nx) {
-        perimeter_vertices.push_back(i);
+    // Bottom row: x = nx-2 .. 0 (skip bottom-right corner already added)
+    for (int x = nx - 2; x >= 0; --x) {
+        perimeter_vertices.push_back(static_cast<size_t>((ny - 1) * nx + x));
+    }
+
+    // Left column: y = ny-2 .. 1 (skip bottom-left and top-left corners already added)
+    for (int y = ny - 2; y >= 1; --y) {
+        perimeter_vertices.push_back(static_cast<size_t>(y * nx));
     }
 }
 
 void save_solid_obj(std::vector<std::vector<double>> &front_points, std::vector<std::vector<double>> &back_points, std::vector<std::vector<unsigned int>> &triangles, double thickness, double width, double height, int res_x, int res_y, const std::string& filename) {
     size_t num_points = front_points.size();
+    if (num_points == 0) {
+        std::cerr << "Error: empty mesh, cannot export " << filename << std::endl;
+        return;
+    }
 
     std::ofstream file(filename);
     if (!file.is_open()) {
@@ -67,13 +77,13 @@ void save_solid_obj(std::vector<std::vector<double>> &front_points, std::vector<
         return;
     }
 
-    // Find maximum height
-    double min_h = 0;
-    for (int i=0; i<num_points; i++) {
-        double h = front_points[i][2];
-
-        if (min_h > h) {
-            min_h = h;
+    // Snap front surface so its lowest OBJ point (max solver z) sits at z = 0.
+    // The flat back sits strictly at z = -thickness so minimum thickness is
+    // always guaranteed and front/back surfaces can never intersect.
+    double max_z = front_points[0][2];
+    for (size_t i = 1; i < num_points; ++i) {
+        if (front_points[i][2] > max_z) {
+            max_z = front_points[i][2];
         }
     }
 
@@ -82,14 +92,14 @@ void save_solid_obj(std::vector<std::vector<double>> &front_points, std::vector<
         << "\"Poisson-Based Continuous Surface Generation for Goal-Based Caustics\" " 
         << "by Yue et al (2014)" << "\n";
 
-    // Curved mesh verts on the bottom
+    // Curved mesh verts on the top (z >= 0)
     for (const auto& point : front_points) {
-        file << "v " << width - point[0] << " " << height - point[1] << " " << -(point[2]) << "\n";
+        file << "v " << width - point[0] << " " << height - point[1] << " " << (max_z - point[2]) << "\n";
     }
 
-    // Flat mesh verts on the bottom
+    // Flat mesh verts on the bottom (z = -thickness)
     for (const auto& point : back_points) {
-        file << "v " << width - point[0] << " " << height - point[1] << " " << -thickness - min_h << "\n";
+        file << "v " << width - point[0] << " " << height - point[1] << " " << -thickness << "\n";
     }
 
     // Curved mesh triangles on the top
@@ -158,13 +168,24 @@ void Mesh::generate_poked_mesh(int nx, int ny, double width, double height, std:
 }
 
 // generates a structured triangulation used for the parameterization
-void Mesh::generate_structured_mesh(int nx, int ny, double width, double height, std::vector<std::vector<unsigned int>> &triangles, std::vector<std::vector<double>> &points) {
+void Mesh::generate_structured_mesh(int nx, int ny, double width, double height, LensShape shape, std::vector<std::vector<unsigned int>> &triangles, std::vector<std::vector<double>> &points) {
     printf("%i, %i, %f, %f\r\n", nx, ny, width, height);
     // Generate points
     for (int i = 0; i < ny; ++i) {
         for (int j = 0; j < nx; ++j) {
-            double x = static_cast<double>(j) * width / (nx - 1);
-            double y = static_cast<double>(i) * height / (ny - 1);
+            double u = static_cast<double>(j) / (nx - 1);
+            double v = static_cast<double>(i) / (ny - 1);
+            double x = u * width;
+            double y = v * height;
+            if (shape == LensShape::Circle) {
+                // Elliptical grid mapping from [-1, 1]^2 to the unit disk
+                double sx = 2.0 * u - 1.0;
+                double sy = 2.0 * v - 1.0;
+                double dx = sx * std::sqrt(std::max(0.0, 1.0 - 0.5 * sy * sy));
+                double dy = sy * std::sqrt(std::max(0.0, 1.0 - 0.5 * sx * sx));
+                x = 0.5 * (dx + 1.0) * width;
+                y = 0.5 * (dy + 1.0) * height;
+            }
             points.push_back({x, y, 0.0});
         }
     }
@@ -173,8 +194,18 @@ void Mesh::generate_structured_mesh(int nx, int ny, double width, double height,
     for (int i = 0; i < ny - 1; ++i) {
         for (int j = 0; j < nx - 1; ++j) {
             unsigned int idx = i * nx + j;
-            triangles.push_back({idx, idx + 1, idx + nx});
-            triangles.push_back({idx + nx, idx + 1, idx + nx + 1});
+            // On circular/elliptical grids, flip the diagonal on the top-left and
+            // bottom-right corner quads so corner triangles stay well-conditioned
+            // instead of becoming nearly collinear chords along the boundary arc.
+            bool flip_diag = (shape == LensShape::Circle) &&
+                             ((i == 0 && j == 0) || (i == ny - 2 && j == nx - 2));
+            if (flip_diag) {
+                triangles.push_back({idx, idx + 1, idx + nx + 1});
+                triangles.push_back({idx, idx + nx + 1, idx + nx});
+            } else {
+                triangles.push_back({idx, idx + 1, idx + nx});
+                triangles.push_back({idx + nx, idx + 1, idx + nx + 1});
+            }
         }
     }
 }
@@ -420,7 +451,8 @@ double cot(const std::vector<double>& a, const std::vector<double>& b) {
         cross_magnitude = 1e-12;
     }
 
-    return dot_v(a, b) / cross_magnitude;
+    double result = dot_v(a, b) / cross_magnitude;
+    return std::max(-1e4, std::min(1e4, result));
 }
 
 std::vector<double> Mesh::compute_laplacian(int i) {

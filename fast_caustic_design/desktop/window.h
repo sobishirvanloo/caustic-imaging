@@ -43,6 +43,9 @@ private:
     QSpinBox *iterations_ = nullptr;
     QDoubleSpinBox *focal_ = nullptr;
     QDoubleSpinBox *thickness_ = nullptr;
+    QDoubleSpinBox *lensWidth_ = nullptr;
+    QDoubleSpinBox *lensHeight_ = nullptr;
+    QComboBox *shape_ = nullptr;
     QDoubleSpinBox *contrast_ = nullptr;
     QComboBox *imageSize_ = nullptr;
     QPushButton *run_ = nullptr;

@@ -59,8 +59,11 @@ void output_usage()
   std::cout << "                         Distance from lens to projection plane" << std::endl;
   std::cout << "  -thickness <value>     Physical thickness of the lens (default: 0.2)" << std::endl;
   std::cout << "                         Controls how thick the final 3D model will be" << std::endl;
-  std::cout << "  -mesh_width <value>    Physical width and height of the lens (default: 1.0)" << std::endl;
-  std::cout << "                         Sets the overall size of the lens" << std::endl;
+  std::cout << "  -mesh_width <value>    Physical width of the lens (default: 1.0)" << std::endl;
+  std::cout << "                         For circle shape, this is the diameter (or X axis)" << std::endl;
+  std::cout << "  -mesh_height <value>   Physical height of the lens (default: same as -mesh_width)" << std::endl;
+  std::cout << "                         For circle shape, this is the Y axis (ellipse if != width)" << std::endl;
+  std::cout << "  -shape <rect|circle>   Lens frame shape: 'rect' or 'circle' (default: 'rect')" << std::endl;
   std::cout << std::endl;
 
   std::cout << "\033[1;33m" << "SOURCE LIGHT OPTIONS:" << "\033[0m" << std::endl;
@@ -140,6 +143,8 @@ struct CLIopts : CLI_OTSolverOptions
   double focal_l;
   double thickness;
   double mesh_width;
+  double mesh_height;
+  LensShape shape;
 
   void set_default()
   {
@@ -154,6 +159,8 @@ struct CLIopts : CLI_OTSolverOptions
     focal_l = 1.0;
     thickness = 0.2;
     mesh_width = 1.0;
+    mesh_height = 1.0;
+    shape = LensShape::Rect;
 
     CLI_OTSolverOptions::set_default();
   }
@@ -188,8 +195,29 @@ struct CLIopts : CLI_OTSolverOptions
     if(args.getCmdOption("-thickness", value))
       thickness = std::atof(value[0].c_str());
 
-    if(args.getCmdOption("-mesh_width", value))
+    if(args.getCmdOption("-mesh_width", value)) {
       mesh_width = std::atof(value[0].c_str());
+      mesh_height = mesh_width;
+    }
+
+    if(args.getCmdOption("-mesh_height", value))
+      mesh_height = std::atof(value[0].c_str());
+
+    if(args.getCmdOption("-shape", value)) {
+      if (value[0] == "rect" || value[0] == "rectangle") {
+        shape = LensShape::Rect;
+      } else if (value[0] == "circle" || value[0] == "ellipse" || value[0] == "disk") {
+        shape = LensShape::Circle;
+      } else {
+        std::cerr << "Invalid -shape value '" << value[0] << "'. Expected 'rect' or 'circle'." << std::endl;
+        return false;
+      }
+    }
+
+    if (resolution < 2 || mesh_width <= 0.0 || mesh_height <= 0.0 || focal_l <= 0.0 || thickness <= 0.0) {
+      std::cerr << "Invalid geometry parameters: resolution must be >= 2 and dimensions/focal_l/thickness must be > 0." << std::endl;
+      return false;
+    }
 
     return true;
   }
@@ -547,6 +575,54 @@ Eigen::MatrixXd scaleAndTranslate(const Eigen::MatrixXd& mat, double newMin, dou
     return scaled;
 }
 
+static double sampleBilinear(const Eigen::MatrixXd& mat, double u, double v) {
+    const int rows = static_cast<int>(mat.rows());
+    const int cols = static_cast<int>(mat.cols());
+    double r = std::max(0.0, std::min(1.0, u)) * (rows - 1);
+    double c = std::max(0.0, std::min(1.0, v)) * (cols - 1);
+    int r0 = static_cast<int>(std::floor(r));
+    int c0 = static_cast<int>(std::floor(c));
+    int r1 = std::min(rows - 1, r0 + 1);
+    int c1 = std::min(cols - 1, c0 + 1);
+    double fr = r - r0;
+    double fc = c - c0;
+    double v00 = mat(r0, c0);
+    double v10 = mat(r1, c0);
+    double v01 = mat(r0, c1);
+    double v11 = mat(r1, c1);
+    return (1.0 - fr) * ((1.0 - fc) * v00 + fc * v01)
+         + fr * ((1.0 - fc) * v10 + fc * v11);
+}
+
+// Compute the source density on the unit square parameter domain corresponding to
+// the elliptical grid mapping onto the unit disk (so uniform illumination on the
+// circular/elliptical lens conserves energy during ray tracing).
+static Eigen::MatrixXd buildDiskSourceDensity(int rows, int cols, const Eigen::MatrixXd* rotated_src) {
+    Eigen::MatrixXd density(rows, cols);
+    for (int i = 0; i < rows; ++i) {
+        double u = (i + 0.5) / static_cast<double>(rows);
+        double sx = 2.0 * u - 1.0;
+        double sx2 = sx * sx;
+        for (int j = 0; j < cols; ++j) {
+            double v = (j + 0.5) / static_cast<double>(cols);
+            double sy = 2.0 * v - 1.0;
+            double sy2 = sy * sy;
+            double denom = std::sqrt(std::max(1e-6, (1.0 - 0.5 * sx2) * (1.0 - 0.5 * sy2)));
+            double detJ = std::max(1e-3, (1.0 - 0.5 * (sx2 + sy2)) / denom);
+            double intensity = 1.0;
+            if (rotated_src) {
+                double dx = sx * std::sqrt(std::max(0.0, 1.0 - 0.5 * sy2));
+                double dy = sy * std::sqrt(std::max(0.0, 1.0 - 0.5 * sx2));
+                double du = 0.5 * (dx + 1.0);
+                double dv = 0.5 * (dy + 1.0);
+                intensity = std::max(0.0, sampleBilinear(*rotated_src, du, dv));
+            }
+            density(i, j) = intensity * detJ;
+        }
+    }
+    return scaleAndTranslate(density, 0.0, 1.0);
+}
+
 int main(int argc, char** argv)
 {
   setlocale(LC_ALL,"C");
@@ -588,8 +664,8 @@ int main(int argc, char** argv)
     exit(EXIT_FAILURE);
   }
 
-  // create triangle mesh that we want to deform into the caustic surface later
-  Mesh mesh(1.0, 1.0, opts.resolution, opts.resolution);
+  // create triangle mesh with the requested physical dimensions and frame shape
+  Mesh mesh(opts.mesh_width, opts.mesh_height, opts.resolution, opts.resolution, opts.shape);
 
   // precompute triangle connectivity information
   mesh.build_vertex_to_triangles();
@@ -600,50 +676,71 @@ int main(int argc, char** argv)
   //export_triangles_to_svg(mesh.source_points, mesh.triangles, 1, 1, opts.resolution, opts.resolution, "../triangles.svg", 0.5);
   //export_grid_to_svg(mesh.source_points, 1, 1, opts.resolution, opts.resolution, "../grid.svg", 0.5);
 
-  // scale the mesh such that there is a small margin around the boundary
-  scaleAndTranslatePoints(mesh.source_points, opts.mesh_width, opts.mesh_width, opts.mesh_width / opts.resolution);
-
-  // extract the x and y coordinates from the surface vertices
-  for (int i=0; i<mesh.source_points.size(); i++)
-  {
-    Eigen::Vector2d point = {mesh.source_points[i][0], mesh.source_points[i][1]};
-    vertex_positions.push_back(point);
+  // Build normalized [margin, 1-margin]^2 parameter coordinates for the OT solver
+  // while keeping mesh.source_points at the exact physical lens dimensions.
+  const double ot_margin = 1.0 / static_cast<double>(opts.resolution);
+  vertex_positions.reserve(mesh.source_points.size());
+  for (int i = 0; i < opts.resolution; ++i) {
+    double v = static_cast<double>(i) / static_cast<double>(opts.resolution - 1);
+    double tv = ot_margin + v * (1.0 - 2.0 * ot_margin);
+    for (int j = 0; j < opts.resolution; ++j) {
+      double u = static_cast<double>(j) / static_cast<double>(opts.resolution - 1);
+      double tu = ot_margin + u * (1.0 - 2.0 * ot_margin);
+      vertex_positions.push_back(Eigen::Vector2d(tu, tv));
+    }
   }
 
-  if (!opts.uniform_src) {
-    // Rotate matrices with an additional X flip
-    Eigen::MatrixXd rotated_src = rotate90ClockwiseAndFlipX(density_src);
-    Eigen::MatrixXd rotated_trg = rotate90ClockwiseAndFlipX(density_trg);
+  // Rotate target matrix with an additional X flip and normalize to [0, 1]
+  Eigen::MatrixXd rotated_trg = rotate90ClockwiseAndFlipX(density_trg);
+  rotated_trg = scaleAndTranslate(rotated_trg, 0.0, 1.0);
 
-    // normalize the images so the brightness is between 0 and 1
+  if (!opts.uniform_src) {
+    Eigen::MatrixXd rotated_src = rotate90ClockwiseAndFlipX(density_src);
     rotated_src = scaleAndTranslate(rotated_src, 0.0, 1.0);
-    rotated_trg = scaleAndTranslate(rotated_trg, 0.0, 1.0);
+
+    if (opts.shape == LensShape::Circle) {
+      rotated_src = buildDiskSourceDensity(
+          static_cast<int>(rotated_trg.rows()),
+          static_cast<int>(rotated_trg.cols()),
+          &rotated_src);
+    }
 
     // Pass the properly rotated images to the optimal transport solver
     TransportMap tmap_src = runOptimalTransport(rotated_src, opts); // computes T(v->1)
-    TransportMap tmap_trg = runOptimalTransport(rotated_trg, opts); // computes T(u->1)    
+    TransportMap tmap_trg = runOptimalTransport(rotated_trg, opts); // computes T(u->1)
     
     // this moves the points along T(v->u)
     applyTransportMapping(tmap_src, tmap_trg, density_trg, vertex_positions);
-  } else {
-    // Rotate matrices with an additional X flip
-    Eigen::MatrixXd rotated_trg = rotate90ClockwiseAndFlipX(density_trg);
+  } else if (opts.shape == LensShape::Circle) {
+    // Account for the elliptical grid Jacobian so uniform light on the circular
+    // lens conserves flux onto the target image.
+    Eigen::MatrixXd disk_src = buildDiskSourceDensity(
+        static_cast<int>(rotated_trg.rows()),
+        static_cast<int>(rotated_trg.cols()),
+        nullptr);
 
-    // normalize the images so the brightness is between 0 and 1
-    rotated_trg = scaleAndTranslate(rotated_trg, 0.0, 1.0);
-    
-    // Pass the properly rotated images to the optimal transport solver
-    TransportMap tmap_trg = runOptimalTransport(rotated_trg, opts); // computes T(u->1) 
+    TransportMap tmap_src = runOptimalTransport(disk_src, opts);    // computes T(disk->1)
+    TransportMap tmap_trg = runOptimalTransport(rotated_trg, opts); // computes T(u->1)
+
+    applyTransportMapping(tmap_src, tmap_trg, density_trg, vertex_positions);
+  } else {
+    // Pass the properly rotated image to the optimal transport solver
+    TransportMap tmap_trg = runOptimalTransport(rotated_trg, opts); // computes T(u->1)
 
     // this moves the points along T(1->u)
     apply_inverse_map(tmap_trg, vertex_positions, 3);
   }
 
-  // turn the moved 2d cordinates back into 3d points
+  // turn the moved normalized 2d coordinates into physical 3d target points
   std::vector<std::vector<double>> trg_pts;
-  for (int i=0; i<mesh.source_points.size(); i++)
+  trg_pts.reserve(mesh.source_points.size());
+  for (size_t i = 0; i < mesh.source_points.size(); i++)
   {
-    std::vector<double> point = {vertex_positions[i].x(), vertex_positions[i].y(), 0};
+    std::vector<double> point = {
+      vertex_positions[i].x() * opts.mesh_width,
+      vertex_positions[i].y() * opts.mesh_height,
+      0.0
+    };
     trg_pts.push_back(point);
   }
 

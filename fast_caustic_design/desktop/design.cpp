@@ -51,6 +51,9 @@ QStringList solverArguments(const DesignSettings &settings, const QString &targe
                      QStringLiteral("-res"), QString::number(settings.resolution),
                      QStringLiteral("-focal_l"), QString::number(settings.focalLength, 'g', 16),
                      QStringLiteral("-thickness"), QString::number(settings.thickness, 'g', 16),
+                     QStringLiteral("-mesh_width"), QString::number(settings.lensWidth, 'g', 16),
+                     QStringLiteral("-mesh_height"), QString::number(settings.lensHeight, 'g', 16),
+                     QStringLiteral("-shape"), settings.shape.isEmpty() ? QStringLiteral("rect") : settings.shape,
                      QStringLiteral("-itr"), QString::number(settings.iterations),
                      QStringLiteral("-ratio"), QString::number(settings.contrastLimit, 'g', 16),
                      QStringLiteral("-output"), output, QStringLiteral("-v"), QStringLiteral("1")};
