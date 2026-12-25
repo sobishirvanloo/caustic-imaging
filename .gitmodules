@@ -1,0 +1,3 @@
+[submodule "fast_caustic_design/extern/eigen"]
+	path = fast_caustic_design/extern/eigen
+	url = https://gitlab.com/libeigen/eigen.git

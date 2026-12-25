@@ -1,0 +1,59 @@
+#include "design.h"
+#include <QImageReader>
+#include <QImageWriter>
+#include <QImage>
+#include <QPainter>
+#include <QFileInfo>
+#include <QtMath>
+
+bool prepareImage(const QString &path, int maxSide, const QString &destination, QString *error) {
+    if (error) error->clear();
+    const auto fail = [error](const QString &message) {
+        if (error) *error = message;
+        return false;
+    };
+    if (QFileInfo(path).size() > 15 * 1024 * 1024)
+        return fail(QStringLiteral("Image file must be 15 MB or smaller."));
+    QImageReader reader(path);
+    reader.setAutoTransform(true);
+    QImage image = reader.read();
+    if (image.isNull()) return fail(QStringLiteral("Could not read the image: %1").arg(reader.errorString()));
+    if (image.width() != image.height()) return fail(QStringLiteral("The image must be square."));
+    if (image.width() < 8 || image.width() > 2048 || maxSide < 8 || maxSide > 512)
+        return fail(QStringLiteral("Image dimensions or computation size are outside the allowed range."));
+    const int side = qMin(maxSide, image.width());
+    if (side != image.width()) image = image.scaled(side, side, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    QImage gray(side, side, QImage::Format_RGB32);
+    gray.fill(Qt::white);
+    {
+        QPainter painter(&gray);
+        painter.drawImage(0, 0, image);
+    }
+    int minimum = 255, maximum = 0;
+    for (int y = 0; y < side; ++y) {
+        auto *pixels = reinterpret_cast<QRgb *>(gray.scanLine(y));
+        for (int x = 0; x < side; ++x) {
+            const int value = qBound(0, qRound(0.2126 * qRed(pixels[x]) + 0.7152 * qGreen(pixels[x]) + 0.0722 * qBlue(pixels[x])), 255);
+            minimum = qMin(minimum, value);
+            maximum = qMax(maximum, value);
+            pixels[x] = qRgb(value, value, value);
+        }
+    }
+    if (minimum == maximum) return fail(QStringLiteral("A completely uniform image cannot be used by this solver."));
+    QImageWriter writer(destination, "png");
+    if (!writer.write(gray)) return fail(QStringLiteral("Could not save the prepared image: %1").arg(writer.errorString()));
+    return true;
+}
+
+QStringList solverArguments(const DesignSettings &settings, const QString &target,
+                            const QString &source, const QString &output) {
+    QStringList args{QStringLiteral("-in_trg"), target,
+                     QStringLiteral("-res"), QString::number(settings.resolution),
+                     QStringLiteral("-focal_l"), QString::number(settings.focalLength, 'g', 16),
+                     QStringLiteral("-thickness"), QString::number(settings.thickness, 'g', 16),
+                     QStringLiteral("-itr"), QString::number(settings.iterations),
+                     QStringLiteral("-ratio"), QString::number(settings.contrastLimit, 'g', 16),
+                     QStringLiteral("-output"), output, QStringLiteral("-v"), QStringLiteral("1")};
+    if (!source.isEmpty()) args << QStringLiteral("-in_src") << source;
+    return args;
+}
