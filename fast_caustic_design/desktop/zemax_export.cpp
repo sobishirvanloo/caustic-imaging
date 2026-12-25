@@ -104,9 +104,14 @@ QString generateZplMacro(const ZemaxExportOptions &opt) {
     ts << "! Ensure 3 objects exist in Non-Sequential Component Editor (surface 1)\n";
     ts << "num_obj = NOBJ(1)\n";
     ts << "IF (num_obj < 3)\n";
-    ts << "    FOR i, 1, 3 - num_obj, 1\n";
+    ts << "    needed = 3 - num_obj\n";
+    ts << "    FOR i, 1, needed, 1\n";
     ts << "        INSERTOBJECT 1, 1\n";
     ts << "    NEXT\n";
+    ts << "ENDIF\n";
+    ts << "IF (NOBJ(1) < 3)\n";
+    ts << "    PRINT \"ERROR: Switch OpticStudio to Non-Sequential Mode (Setup -> Non-Sequential) first!\"\n";
+    ts << "    END\n";
     ts << "ENDIF\n\n";
 
     // Object 1: Light Source (emits along -Z using Tilt About X = 180 deg)
