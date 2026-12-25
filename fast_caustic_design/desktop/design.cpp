@@ -54,9 +54,21 @@ QStringList solverArguments(const DesignSettings &settings, const QString &targe
                      QStringLiteral("-mesh_width"), QString::number(settings.lensWidth, 'g', 16),
                      QStringLiteral("-mesh_height"), QString::number(settings.lensHeight, 'g', 16),
                      QStringLiteral("-shape"), settings.shape.isEmpty() ? QStringLiteral("rect") : settings.shape,
+                     QStringLiteral("-ior"), QString::number(settings.refractiveIndex, 'g', 16),
+                     QStringLiteral("-wavelength"), QString::number(settings.wavelengthNm, 'g', 16),
+                     QStringLiteral("-src_dist"), QString::number(settings.sourceDistance, 'g', 16),
+                     QStringLiteral("-trg_width"), QString::number(settings.targetWidth, 'g', 16),
+                     QStringLiteral("-trg_height"), QString::number(settings.targetHeight, 'g', 16),
+                     QStringLiteral("-trg_off_x"), QString::number(settings.targetOffsetX, 'g', 16),
+                     QStringLiteral("-trg_off_y"), QString::number(settings.targetOffsetY, 'g', 16),
+                     QStringLiteral("-outer_itr"), QString::number(settings.outerIterations),
                      QStringLiteral("-itr"), QString::number(settings.iterations),
                      QStringLiteral("-ratio"), QString::number(settings.contrastLimit, 'g', 16),
                      QStringLiteral("-output"), output, QStringLiteral("-v"), QStringLiteral("1")};
+    if (!settings.materialName.isEmpty()) args << QStringLiteral("-material") << settings.materialName;
+    if (settings.centerXY) args << QStringLiteral("-center_xy");
+    if (!settings.stlOutput.isEmpty()) args << QStringLiteral("-stl_output") << settings.stlOutput;
+    if (!settings.zemaxDatOutput.isEmpty()) args << QStringLiteral("-zemax_dat") << settings.zemaxDatOutput;
     if (!source.isEmpty()) args << QStringLiteral("-in_src") << source;
     return args;
 }

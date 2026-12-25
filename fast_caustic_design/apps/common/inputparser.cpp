@@ -9,6 +9,7 @@
 #include "inputparser.h"
 
 #include <algorithm>
+#include <cctype>
 #include <iostream>
 
 InputParser::
@@ -33,7 +34,10 @@ getCmdOption(const std::string &option, std::vector<std::string> &value) const
   do{
 
     std::string next(*itr);
-    if(next.find_first_of("-") == 0)
+    // Allow negative numeric arguments (e.g. -2.5, -.5) while still stopping at flags
+    const bool is_negative_number = next.size() >= 2 && next[0] == '-' &&
+        (std::isdigit(static_cast<unsigned char>(next[1])) || next[1] == '.');
+    if (next.find_first_of("-") == 0 && !is_negative_number)
       break;
     else
       value.push_back(next);

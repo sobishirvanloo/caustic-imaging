@@ -2,6 +2,7 @@
 #include <QImage>
 #include <QTemporaryDir>
 #include "design.h"
+#include "materials.h"
 
 class DesignTest : public QObject {
     Q_OBJECT
@@ -10,6 +11,8 @@ private slots:
     void rejectsNonSquareAndFlatImages();
     void treatsTransparentPixelsAsWhiteBackground();
     void forwardsSettingsAsSeparateArguments();
+    void computesDispersionForBuiltinMaterials();
+    void parsesZemaxAgfCatalogAndSavesCustomJson();
 };
 
 void DesignTest::convertsSquareImageToSmallGrayscalePng() {
@@ -59,22 +62,102 @@ void DesignTest::treatsTransparentPixelsAsWhiteBackground() {
 void DesignTest::forwardsSettingsAsSeparateArguments() {
     DesignSettings settings;
     settings.resolution = 12;
-    settings.focalLength = 1.5;
-    settings.thickness = 0.3;
-    settings.lensWidth = 2.5;
-    settings.lensHeight = 1.8;
+    settings.focalLength = 100.0;
+    settings.thickness = 5.0;
+    settings.lensWidth = 50.0;
+    settings.lensHeight = 40.0;
     settings.shape = QStringLiteral("circle");
+    settings.refractiveIndex = 1.491;
+    settings.wavelengthNm = 532.0;
+    settings.materialName = QStringLiteral("N-BK7");
+    settings.sourceDistance = 200.0;
+    settings.targetWidth = 60.0;
+    settings.targetHeight = 48.0;
+    settings.targetOffsetX = 2.0;
+    settings.targetOffsetY = -1.5;
+    settings.outerIterations = 6;
+    settings.centerXY = true;
+    settings.stlOutput = QStringLiteral("output.stl");
+    settings.zemaxDatOutput = QStringLiteral("zemax_grid_sag.dat");
     settings.iterations = 40;
     settings.contrastLimit = 200;
     const QStringList args = solverArguments(settings, QStringLiteral("target.png"),
                                               QStringLiteral("source.png"), QStringLiteral("output.obj"));
     QCOMPARE(args.mid(args.indexOf(QStringLiteral("-res")), 2), QStringList({QStringLiteral("-res"), QStringLiteral("12")}));
-    QCOMPARE(args.mid(args.indexOf(QStringLiteral("-mesh_width")), 2), QStringList({QStringLiteral("-mesh_width"), QStringLiteral("2.5")}));
-    QCOMPARE(args.mid(args.indexOf(QStringLiteral("-mesh_height")), 2), QStringList({QStringLiteral("-mesh_height"), QStringLiteral("1.8")}));
+    QCOMPARE(args.mid(args.indexOf(QStringLiteral("-mesh_width")), 2), QStringList({QStringLiteral("-mesh_width"), QStringLiteral("50")}));
+    QCOMPARE(args.mid(args.indexOf(QStringLiteral("-mesh_height")), 2), QStringList({QStringLiteral("-mesh_height"), QStringLiteral("40")}));
     QCOMPARE(args.mid(args.indexOf(QStringLiteral("-shape")), 2), QStringList({QStringLiteral("-shape"), QStringLiteral("circle")}));
+    QCOMPARE(args.mid(args.indexOf(QStringLiteral("-ior")), 2), QStringList({QStringLiteral("-ior"), QStringLiteral("1.491")}));
+    QCOMPARE(args.mid(args.indexOf(QStringLiteral("-wavelength")), 2), QStringList({QStringLiteral("-wavelength"), QStringLiteral("532")}));
+    QCOMPARE(args.mid(args.indexOf(QStringLiteral("-material")), 2), QStringList({QStringLiteral("-material"), QStringLiteral("N-BK7")}));
+    QCOMPARE(args.mid(args.indexOf(QStringLiteral("-src_dist")), 2), QStringList({QStringLiteral("-src_dist"), QStringLiteral("200")}));
+    QCOMPARE(args.mid(args.indexOf(QStringLiteral("-trg_width")), 2), QStringList({QStringLiteral("-trg_width"), QStringLiteral("60")}));
+    QCOMPARE(args.mid(args.indexOf(QStringLiteral("-trg_height")), 2), QStringList({QStringLiteral("-trg_height"), QStringLiteral("48")}));
+    QCOMPARE(args.mid(args.indexOf(QStringLiteral("-trg_off_x")), 2), QStringList({QStringLiteral("-trg_off_x"), QStringLiteral("2")}));
+    QCOMPARE(args.mid(args.indexOf(QStringLiteral("-trg_off_y")), 2), QStringList({QStringLiteral("-trg_off_y"), QStringLiteral("-1.5")}));
+    QCOMPARE(args.mid(args.indexOf(QStringLiteral("-outer_itr")), 2), QStringList({QStringLiteral("-outer_itr"), QStringLiteral("6")}));
+    QVERIFY(args.contains(QStringLiteral("-center_xy")));
+    QCOMPARE(args.mid(args.indexOf(QStringLiteral("-stl_output")), 2), QStringList({QStringLiteral("-stl_output"), QStringLiteral("output.stl")}));
+    QCOMPARE(args.mid(args.indexOf(QStringLiteral("-zemax_dat")), 2), QStringList({QStringLiteral("-zemax_dat"), QStringLiteral("zemax_grid_sag.dat")}));
     QCOMPARE(args.mid(args.indexOf(QStringLiteral("-itr")), 2), QStringList({QStringLiteral("-itr"), QStringLiteral("40")}));
     QCOMPARE(args.mid(args.indexOf(QStringLiteral("-in_src")), 2), QStringList({QStringLiteral("-in_src"), QStringLiteral("source.png")}));
     QCOMPARE(args.mid(args.indexOf(QStringLiteral("-output")), 2), QStringList({QStringLiteral("-output"), QStringLiteral("output.obj")}));
+}
+
+void DesignTest::computesDispersionForBuiltinMaterials() {
+    const auto list = builtinMaterials();
+    QVERIFY(list.size() >= 15);
+    double nBk7 = 0.0;
+    bool foundBk7 = false;
+    bool foundFs = false;
+    double nFs = 0.0;
+    for (const auto &m : list) {
+        if (m.name == QStringLiteral("N-BK7")) {
+            foundBk7 = m.refractiveIndexAt(587.5618, &nBk7);
+            QVERIFY(m.isWavelengthInRange(532.0));
+            QVERIFY(!m.isWavelengthInRange(5000.0));
+        } else if (m.name == QStringLiteral("FUSED SILICA")) {
+            foundFs = m.refractiveIndexAt(587.5618, &nFs);
+        }
+    }
+    QVERIFY(foundBk7);
+    QVERIFY(foundFs);
+    QVERIFY(qAbs(nBk7 - 1.51680) < 1e-4);
+    QVERIFY(qAbs(nFs - 1.45846) < 1e-4);
+}
+
+void DesignTest::parsesZemaxAgfCatalogAndSavesCustomJson() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString agfPath = dir.filePath("SAMPLE.AGF");
+    QFile f(agfPath);
+    QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Text));
+    f.write(
+        "! Sample Zemax AGF catalog\n"
+        "NM TEST_SELLMEIER 2 517642 1.51680 64.17 0 0 0 0 0 0\n"
+        "CD 1.03961212 0.00600069867 0.231792344 0.0200179144 1.01046945 103.560653\n"
+        "LD 0.30 2.50\n"
+        "NM TEST_SCHOTT 1 517642 1.51680 64.17 0 0 0 0 0 0\n"
+        "CD 2.271176 -0.009700709 0.0110971 4.622809E-05 1.616105E-05 -8.285043E-07\n"
+        "LD 0.31 2.50\n"
+    );
+    f.close();
+    QVector<OpticalMaterial> parsed;
+    QString err;
+    QVERIFY2(loadZemaxAgfCatalog(agfPath, &parsed, &err), qPrintable(err));
+    QCOMPARE(parsed.size(), 2);
+    QCOMPARE(parsed[0].catalog, QStringLiteral("SAMPLE"));
+    double n1 = 0.0, n2 = 0.0;
+    QVERIFY(parsed[0].refractiveIndexAt(587.5618, &n1));
+    QVERIFY(parsed[1].refractiveIndexAt(587.5618, &n2));
+    QVERIFY(qAbs(n1 - 1.51680) < 1e-4);
+    QVERIFY(qAbs(n2 - 1.51680) < 1e-3);
+
+    const QString jsonPath = dir.filePath("custom.json");
+    QVERIFY2(saveCustomMaterials(jsonPath, parsed, &err), qPrintable(err));
+    const auto reloaded = loadCustomMaterials(jsonPath);
+    QCOMPARE(reloaded.size(), 2);
+    QCOMPARE(reloaded[0].name, QStringLiteral("TEST_SELLMEIER"));
 }
 QTEST_MAIN(DesignTest)
 #include "test_design.moc"

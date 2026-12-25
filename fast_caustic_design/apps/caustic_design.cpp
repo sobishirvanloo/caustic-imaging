@@ -64,6 +64,18 @@ void output_usage()
   std::cout << "  -mesh_height <value>   Physical height of the lens (default: same as -mesh_width)" << std::endl;
   std::cout << "                         For circle shape, this is the Y axis (ellipse if != width)" << std::endl;
   std::cout << "  -shape <rect|circle>   Lens frame shape: 'rect' or 'circle' (default: 'rect')" << std::endl;
+  std::cout << "  -ior <value>           Refractive index n of the lens material (default: 1.55)" << std::endl;
+  std::cout << "  -material <name>       Optical material / Zemax catalog name (metadata)" << std::endl;
+  std::cout << "  -wavelength <nm>       Design wavelength in nanometers (metadata)" << std::endl;
+  std::cout << "  -src_dist <value>      Point light source distance (default: 0 = collimated/infinite)" << std::endl;
+  std::cout << "  -trg_width <value>     Projected target pattern width (default: same as -mesh_width)" << std::endl;
+  std::cout << "  -trg_height <value>    Projected target pattern height (default: same as -mesh_height)" << std::endl;
+  std::cout << "  -trg_off_x <value>     Target pattern X offset on screen (default: 0.0)" << std::endl;
+  std::cout << "  -trg_off_y <value>     Target pattern Y offset on screen (default: 0.0)" << std::endl;
+  std::cout << "  -outer_itr <value>     Outer normal-integration iterations (default: 10)" << std::endl;
+  std::cout << "  -center_xy             Center OBJ X/Y on (0,0) optical axis (recommended for Zemax)" << std::endl;
+  std::cout << "  -stl_output <path>     Also export watertight binary STL (for Zemax Non-Sequential CAD)" << std::endl;
+  std::cout << "  -zemax_dat <path>      Also export Zemax Grid Sag .DAT (units: mm, Sequential Mode)" << std::endl;
   std::cout << std::endl;
 
   std::cout << "\033[1;33m" << "SOURCE LIGHT OPTIONS:" << "\033[0m" << std::endl;
@@ -144,6 +156,18 @@ struct CLIopts : CLI_OTSolverOptions
   double thickness;
   double mesh_width;
   double mesh_height;
+  double ior;
+  std::string material;
+  double wavelength_nm;
+  double src_dist;
+  double trg_width;
+  double trg_height;
+  double trg_off_x;
+  double trg_off_y;
+  int outer_itr;
+  bool center_xy;
+  std::string stl_output;
+  std::string zemax_dat;
   LensShape shape;
 
   void set_default()
@@ -153,6 +177,8 @@ struct CLIopts : CLI_OTSolverOptions
     filename_trg = "";
 
     output_path = "./output.obj";
+    stl_output = "";
+    zemax_dat = "";
 
     resolution = 100;
 
@@ -160,6 +186,16 @@ struct CLIopts : CLI_OTSolverOptions
     thickness = 0.2;
     mesh_width = 1.0;
     mesh_height = 1.0;
+    ior = 1.55;
+    material = "";
+    wavelength_nm = 587.6;
+    src_dist = 0.0;
+    trg_width = -1.0;
+    trg_height = -1.0;
+    trg_off_x = 0.0;
+    trg_off_y = 0.0;
+    outer_itr = 10;
+    center_xy = false;
     shape = LensShape::Rect;
 
     CLI_OTSolverOptions::set_default();
@@ -186,6 +222,12 @@ struct CLIopts : CLI_OTSolverOptions
     if(args.getCmdOption("-output", value))
       output_path = value[0];
 
+    if(args.getCmdOption("-stl_output", value))
+      stl_output = value[0];
+
+    if(args.getCmdOption("-zemax_dat", value))
+      zemax_dat = value[0];
+
     if(args.getCmdOption("-res", value))
       resolution = std::atoi(value[0].c_str());
 
@@ -203,6 +245,39 @@ struct CLIopts : CLI_OTSolverOptions
     if(args.getCmdOption("-mesh_height", value))
       mesh_height = std::atof(value[0].c_str());
 
+    if(args.getCmdOption("-ior", value))
+      ior = std::atof(value[0].c_str());
+
+    if(args.getCmdOption("-material", value))
+      material = value[0];
+
+    if(args.getCmdOption("-wavelength", value))
+      wavelength_nm = std::atof(value[0].c_str());
+
+    if(args.getCmdOption("-src_dist", value))
+      src_dist = std::atof(value[0].c_str());
+
+    if(args.getCmdOption("-trg_width", value))
+      trg_width = std::atof(value[0].c_str());
+
+    if(args.getCmdOption("-trg_height", value))
+      trg_height = std::atof(value[0].c_str());
+
+    if(args.getCmdOption("-trg_off_x", value))
+      trg_off_x = std::atof(value[0].c_str());
+
+    if(args.getCmdOption("-trg_off_y", value))
+      trg_off_y = std::atof(value[0].c_str());
+
+    if(args.getCmdOption("-outer_itr", value))
+      outer_itr = std::atoi(value[0].c_str());
+
+    if(args.cmdOptionExists("-center_xy"))
+      center_xy = true;
+
+    if (trg_width <= 0.0) trg_width = mesh_width;
+    if (trg_height <= 0.0) trg_height = mesh_height;
+
     if(args.getCmdOption("-shape", value)) {
       if (value[0] == "rect" || value[0] == "rectangle") {
         shape = LensShape::Rect;
@@ -216,6 +291,11 @@ struct CLIopts : CLI_OTSolverOptions
 
     if (resolution < 2 || mesh_width <= 0.0 || mesh_height <= 0.0 || focal_l <= 0.0 || thickness <= 0.0) {
       std::cerr << "Invalid geometry parameters: resolution must be >= 2 and dimensions/focal_l/thickness must be > 0." << std::endl;
+      return false;
+    }
+
+    if (ior <= 1.0 || ior >= 5.0 || src_dist < 0.0 || outer_itr < 1 || trg_width <= 0.0 || trg_height <= 0.0) {
+      std::cerr << "Invalid optical parameters: ior must be in (1, 5), src_dist >= 0, outer_itr >= 1." << std::endl;
       return false;
     }
 
@@ -491,21 +571,16 @@ void applyTransportMapping(TransportMap &tmap_src, TransportMap &tmap_trg, Matri
 std::vector<std::vector<double>> fresnelMapping(
   std::vector<std::vector<double>> &vertices,
   std::vector<std::vector<double>> &target_pts,
-  double refractive_index
+  double refractive_index,
+  bool use_point_src,
+  const std::vector<double> &pointLightPosition
 ) {
     std::vector<std::vector<double>> desiredNormals;
+    desiredNormals.reserve(vertices.size());
 
-    //double boundary_z = -0.1;
-
-    bool use_point_src = false;
     bool use_reflective_caustics = false;
 
-    std::vector<double> pointLightPosition(3);
-    pointLightPosition[0] = 0.5;
-    pointLightPosition[1] = 0.5;
-    pointLightPosition[2] = 0.5;
-
-    for(int i = 0; i < vertices.size(); i++) {
+    for(size_t i = 0; i < vertices.size(); i++) {
         std::vector<double> incidentLight(3);
         std::vector<double> transmitted = {
             target_pts[i][0] - vertices[i][0],
@@ -732,13 +807,16 @@ int main(int argc, char** argv)
   }
 
   // turn the moved normalized 2d coordinates into physical 3d target points
+  // centered on the lens optical axis (with optional user offset)
+  const double cx = opts.mesh_width * 0.5 + opts.trg_off_x;
+  const double cy = opts.mesh_height * 0.5 + opts.trg_off_y;
   std::vector<std::vector<double>> trg_pts;
   trg_pts.reserve(mesh.source_points.size());
   for (size_t i = 0; i < mesh.source_points.size(); i++)
   {
     std::vector<double> point = {
-      vertex_positions[i].x() * opts.mesh_width,
-      vertex_positions[i].y() * opts.mesh_height,
+      cx + (vertex_positions[i].x() - 0.5) * opts.trg_width,
+      cy + (vertex_positions[i].y() - 0.5) * opts.trg_height,
       0.0
     };
     trg_pts.push_back(point);
@@ -761,37 +839,71 @@ int main(int argc, char** argv)
   // here we translate the points to the focal plane. you can change the x and y offsets aswel if you application disires it
   translatePoints(trg_pts, {0, 0, -opts.focal_l});
 
-  // refractive index
-  double r = 1.55;
+  // refractive index and optical parameters
+  const double r = opts.ior;
+  const bool use_point_src = (opts.src_dist > 0.0);
+  const std::vector<double> point_light_pos = {
+    opts.mesh_width * 0.5,
+    opts.mesh_height * 0.5,
+    opts.src_dist
+  };
+  const double aperture = std::min(opts.mesh_width, opts.mesh_height);
+  const double fnum = (aperture > 0.0) ? (opts.focal_l / aperture) : 0.0;
+  std::cout << "OPTICS: shape=" << (opts.shape == LensShape::Circle ? "circle" : "rect")
+            << " lens=" << opts.mesh_width << "x" << opts.mesh_height << " mm"
+            << " thickness=" << opts.thickness << " mm"
+            << " f=" << opts.focal_l << " mm"
+            << " f/#=" << fnum
+            << " n=" << r
+            << " material=" << (opts.material.empty() ? "CUSTOM" : opts.material)
+            << " wl=" << opts.wavelength_nm << "nm"
+            << " src_dist=" << opts.src_dist << " mm"
+            << " target=" << opts.trg_width << "x" << opts.trg_height << " mm"
+            << " offset=(" << opts.trg_off_x << "," << opts.trg_off_y << ") mm"
+            << " outer_itr=" << opts.outer_itr << std::endl;
 
-  // precumpute laplacians for the regularization if the normal integration
+  // precompute laplacians for the regularization of the normal integration
   mesh.calculate_vertex_laplacians();
 
-  // we perform multiple outer iterations because when the caustic surface changes shape, so do the disired normals of the surface
-  for (int i=0; i<10; i++)
+  // we perform multiple outer iterations because when the caustic surface changes shape, so do the desired normals of the surface
+  for (int i=0; i<opts.outer_itr; i++)
   {
       // compute the max z of the caustic surface
-      double max_z = -10000;
-      for (int j = 0; j < mesh.source_points.size(); j++) {
+      double max_z = -1e18;
+      for (size_t j = 0; j < mesh.source_points.size(); j++) {
         if (max_z < mesh.source_points[j][2]) {
           max_z = mesh.source_points[j][2];
         }
       }
 
       // snap the points so that the max z is 0 each outer iteration
-      for (int j = 0; j < mesh.source_points.size(); j++) {
+      for (size_t j = 0; j < mesh.source_points.size(); j++) {
           mesh.source_points[j][2] -= max_z;
       }
 
       // given the final target points, we compute the vertex normal that steers light towards the target points
-      std::vector<std::vector<double>> normals = fresnelMapping(mesh.source_points, trg_pts, r);
+      std::vector<std::vector<double>> normals = fresnelMapping(mesh.source_points, trg_pts, r, use_point_src, point_light_pos);
 
       // solve the mesh surface to align with the calculated target normals
       normal_int.perform_normal_integration(mesh, normals);
   }
 
-  // save obj
+  // save obj (with optical metadata header)
   std::string final_output_path = opts.get_output_file_path();
-  mesh.save_solid_obj_source(opts.thickness, final_output_path);
+  mesh.save_solid_obj_source(opts.thickness, final_output_path, opts.center_xy,
+                             opts.focal_l, opts.ior, opts.src_dist,
+                             opts.trg_width, opts.trg_height,
+                             opts.trg_off_x, opts.trg_off_y,
+                             opts.material, opts.wavelength_nm);
   std::cout << "\033[1;32m" << "Exported 3d model as " << final_output_path << " relative to this executable." << "\033[0m" << std::endl;
+
+  if (!opts.stl_output.empty()) {
+    mesh.save_solid_stl_source(opts.thickness, opts.stl_output, true);
+    std::cout << "Exported Zemax-compatible binary STL: " << opts.stl_output << std::endl;
+  }
+
+  if (!opts.zemax_dat.empty()) {
+    mesh.save_zemax_grid_sag(opts.zemax_dat, opts.thickness, opts.focal_l, opts.ior, 0);
+    std::cout << "Exported Zemax Grid Sag DAT (mm): " << opts.zemax_dat << std::endl;
+  }
 }
