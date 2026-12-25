@@ -739,8 +739,22 @@ int main(int argc, char** argv)
     exit(EXIT_FAILURE);
   }
 
-  // create triangle mesh with the requested physical dimensions and frame shape
-  Mesh mesh(opts.mesh_width, opts.mesh_height, opts.resolution, opts.resolution, opts.shape);
+  // Solve OT and normal integration in normalized unit scale (max(W,H) = 1.0)
+  // because Ceres regularization weight EREG_WEIGHT scales linearly with z.
+  // Snell's law is strictly scale-invariant, so scaling (x,y,z) back by `scale`
+  // after solving preserves every surface normal exactly for ANY lens size (e.g. 50 mm).
+  const double solve_scale = std::max(opts.mesh_width, opts.mesh_height);
+  const double w_norm = opts.mesh_width / solve_scale;
+  const double h_norm = opts.mesh_height / solve_scale;
+  const double f_norm = opts.focal_l / solve_scale;
+  const double src_dist_norm = opts.src_dist / solve_scale;
+  const double trg_w_norm = opts.trg_width / solve_scale;
+  const double trg_h_norm = opts.trg_height / solve_scale;
+  const double trg_ox_norm = opts.trg_off_x / solve_scale;
+  const double trg_oy_norm = opts.trg_off_y / solve_scale;
+
+  // create triangle mesh in normalized unit coordinates with requested shape
+  Mesh mesh(w_norm, h_norm, opts.resolution, opts.resolution, opts.shape);
 
   // precompute triangle connectivity information
   mesh.build_vertex_to_triangles();
@@ -806,17 +820,17 @@ int main(int argc, char** argv)
     apply_inverse_map(tmap_trg, vertex_positions, 3);
   }
 
-  // turn the moved normalized 2d coordinates into physical 3d target points
+  // turn the moved normalized 2d coordinates into normalized 3d target points
   // centered on the lens optical axis (with optional user offset)
-  const double cx = opts.mesh_width * 0.5 + opts.trg_off_x;
-  const double cy = opts.mesh_height * 0.5 + opts.trg_off_y;
+  const double cx = w_norm * 0.5 + trg_ox_norm;
+  const double cy = h_norm * 0.5 + trg_oy_norm;
   std::vector<std::vector<double>> trg_pts;
   trg_pts.reserve(mesh.source_points.size());
   for (size_t i = 0; i < mesh.source_points.size(); i++)
   {
     std::vector<double> point = {
-      cx + (vertex_positions[i].x() - 0.5) * opts.trg_width,
-      cy + (vertex_positions[i].y() - 0.5) * opts.trg_height,
+      cx + (vertex_positions[i].x() - 0.5) * trg_w_norm,
+      cy + (vertex_positions[i].y() - 0.5) * trg_h_norm,
       0.0
     };
     trg_pts.push_back(point);
@@ -836,16 +850,16 @@ int main(int argc, char** argv)
   // rotation is for example if you want to project an image on an angled surface relative to the lens
   rotatePoints(trg_pts, {0, 0, 0});
 
-  // here we translate the points to the focal plane. you can change the x and y offsets aswel if you application disires it
-  translatePoints(trg_pts, {0, 0, -opts.focal_l});
+  // here we translate the points to the normalized focal plane
+  translatePoints(trg_pts, {0, 0, -f_norm});
 
   // refractive index and optical parameters
   const double r = opts.ior;
   const bool use_point_src = (opts.src_dist > 0.0);
   const std::vector<double> point_light_pos = {
-    opts.mesh_width * 0.5,
-    opts.mesh_height * 0.5,
-    opts.src_dist
+    w_norm * 0.5,
+    h_norm * 0.5,
+    src_dist_norm
   };
   const double aperture = std::min(opts.mesh_width, opts.mesh_height);
   const double fnum = (aperture > 0.0) ? (opts.focal_l / aperture) : 0.0;
@@ -887,6 +901,16 @@ int main(int argc, char** argv)
       // solve the mesh surface to align with the calculated target normals
       normal_int.perform_normal_integration(mesh, normals);
   }
+
+  // Scale solved unit-scale surface back to exact physical dimensions (mm).
+  // Preserves every surface normal to full floating-point precision.
+  for (auto &pt : mesh.source_points) {
+    pt[0] *= solve_scale;
+    pt[1] *= solve_scale;
+    pt[2] *= solve_scale;
+  }
+  mesh.width = opts.mesh_width;
+  mesh.height = opts.mesh_height;
 
   // save obj (with optical metadata header)
   std::string final_output_path = opts.get_output_file_path();

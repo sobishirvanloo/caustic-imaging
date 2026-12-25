@@ -159,7 +159,10 @@ QString generateZplMacro(const ZemaxExportOptions &opt) {
     }
     ts << "SETNSCPOSITION 1, 2, 1, 0\n";
     ts << "SETNSCPOSITION 1, 2, 2, 0\n";
-    ts << "SETNSCPOSITION 1, 2, 3, 0\n\n";
+    ts << "SETNSCPOSITION 1, 2, 3, 0\n";
+    // Flip 180 deg around X so the flat entry face faces the source (+Z) and
+    // the curved exit face faces the detector (-Z), matching the solver's exact Snell model.
+    ts << "SETNSCPOSITION 1, 2, 4, 180\n\n";
 
     // Object 3: Detector Rectangle at z = -f
     ts << "! --- Object 3: Detector Rectangle (projection screen) ---\n";
@@ -261,7 +264,7 @@ QString generateZosApiPythonScript(const ZemaxExportOptions &opt) {
         ts << "    model._S_MaterialModel.AbbeVd = " << QString::number(opt.abbeNumber, 'f', 2) << "\n";
         ts << "    lens.GetObjectCell(zp.constants.Editors.NCE.ObjectColumn.Material).SetSolveData(model)\n";
     }
-    ts << "\n";
+    ts << "    lens.TiltAboutX = 180.0\n\n";
 
     ts << "    # Object 3: Detector Rectangle at z = -f\n";
     ts << "    det = nce.GetObjectAt(3)\n";
