@@ -212,7 +212,7 @@ void DesignTest::exportsCompleteZemaxProjectPackage() {
     QVERIFY(zplText.contains("NSC_STLO"));
     QVERIFY(zplText.contains("SETNSCPROPERTY 1, 2, 1, 0, \"caustic_lens.stl\""));
     QVERIFY(zplText.contains("NSC_DETE"));
-    QVERIFY(zplText.contains("NSTR"));
+    QVERIFY(zplText.contains("NSTR 1, 0, 1, 0, 0, 1, 0"));
 }
 QTEST_MAIN(DesignTest)
 #include "test_design.moc"

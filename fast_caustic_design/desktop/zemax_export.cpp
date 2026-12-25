@@ -168,10 +168,10 @@ QString generateZplMacro(const ZemaxExportOptions &opt) {
     ts << "SETNSCPARAMETER 1, 3, 3, " << opt.detectorPixels << "\n";
     ts << "SETNSCPARAMETER 1, 3, 4, " << opt.detectorPixels << "\n\n";
 
-    // Run non-sequential ray trace and update all windows
+    // Run non-sequential ray trace (all sources, split=1, scatter=0, polar=0, ignore_errors=1, seed=0)
     ts << "! --- Run Non-Sequential Ray Trace ---\n";
     ts << "UPDATE ALL\n";
-    ts << "NSTR 1, 0, 1, 1, 1, 1, 1, 0\n";
+    ts << "NSTR 1, 0, 1, 0, 0, 1, 0\n";
     ts << "PRINT \"Caustic project built and ray-traced! Open Analyze -> Detector Viewer to see the image.\"\n";
     return out;
 }
