@@ -204,13 +204,15 @@ void DesignTest::exportsCompleteZemaxProjectPackage() {
     QFile zpl(QDir(outDir).filePath("build_caustic_project.ZPL"));
     QVERIFY(zpl.open(QIODevice::ReadOnly));
     const QByteArray zplText = zpl.readAll();
+    QVERIFY(zplText.contains("SYSP 201, 1"));
+    QVERIFY(zplText.contains("SYSP 202, 1, 0.532000"));
+    QVERIFY(zplText.contains("SYSP 200, 1"));
     QVERIFY(zplText.contains("NOBJ(1)"));
     QVERIFY(zplText.contains("NSC_SRCE"));
-    QVERIFY(zplText.contains("NSC_STLS"));
+    QVERIFY(zplText.contains("NSC_STLO"));
     QVERIFY(zplText.contains("SETNSCPROPERTY 1, 2, 1, 0, \"caustic_lens.stl\""));
     QVERIFY(zplText.contains("NSC_DETE"));
     QVERIFY(zplText.contains("NSTR"));
-    QVERIFY(zplText.contains("0.532000"));
 }
 QTEST_MAIN(DesignTest)
 #include "test_design.moc"

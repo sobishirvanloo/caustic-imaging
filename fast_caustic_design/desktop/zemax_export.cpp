@@ -98,7 +98,8 @@ QString generateZplMacro(const ZemaxExportOptions &opt) {
     ts << "! Set system units to millimeters (0 = mm) and primary wavelength\n";
     ts << "SYSP 10, 0\n";
     ts << "SYSP 201, 1\n";
-    ts << "SETWAV 1, " << QString::number(wlUm, 'f', 6) << "\n\n";
+    ts << "SYSP 202, 1, " << QString::number(wlUm, 'f', 6) << "\n";
+    ts << "SYSP 200, 1\n\n";
 
     ts << "! Ensure 3 objects exist in Non-Sequential Component Editor (surface 1)\n";
     ts << "nobj = NOBJ(1)\n";
@@ -139,9 +140,9 @@ QString generateZplMacro(const ZemaxExportOptions &opt) {
     ts << "SETNSCPOSITION 1, 1, 5, 0\n";
     ts << "SETNSCPOSITION 1, 1, 6, 0\n\n";
 
-    // Object 2: Caustic Lens CAD Part: STL (in OpticStudio ZPL, code 1 = Comment/CAD filename)
+    // Object 2: Caustic Lens CAD Part: STL (in OpticStudio ZPL, NSC_STLO, code 1 = filename)
     ts << "! --- Object 2: Freeform Caustic Lens (caustic_lens.stl) ---\n";
-    ts << "SETNSCPROPERTY 1, 2, 0, 0, \"NSC_STLS\"\n";
+    ts << "SETNSCPROPERTY 1, 2, 0, 0, \"NSC_STLO\"\n";
     ts << "SETNSCPROPERTY 1, 2, 1, 0, \"caustic_lens.stl\"\n";
     if (useCatalogGlass) {
         ts << "SETNSCPROPERTY 1, 2, 4, 0, \"" << matName << "\"\n";
