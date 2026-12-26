@@ -107,9 +107,23 @@ class ZemaxAutomationTest(unittest.TestCase):
             class TraceTool:
                 Succeeded = True
                 ErrorMessage = ''
+                Progress = 0
+                NumberOfCores = 1
+                def __init__(self):
+                    self._checks = 0
                 def ClearDetectors(self, _): pass
-                def RunAndWaitForCompletion(self):
+                def Run(self):
                     events.append('trace')
+                    self._checks = 1
+                @property
+                def IsRunning(self):
+                    if self._checks > 0:
+                        self._checks -= 1
+                        self.Progress = 50
+                        return True
+                    self.Progress = 100
+                    return False
+                def WaitForCompletion(self): pass
                 def Close(self): pass
 
             class FakeSys:

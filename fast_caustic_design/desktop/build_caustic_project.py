@@ -9,6 +9,7 @@ from pathlib import Path
 import shutil
 import struct
 import sys
+import time
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
@@ -201,7 +202,7 @@ def open_outputs(report_path, zmx_path, open_zmx=False):
             print(f'Note: could not open OpticStudio project automatically: {exc}')
 
 
-def build(sys_obj, zp, c, out, open_results=False, open_zmx=False):
+def build(sys_obj, zp, c, out, open_results=False, open_zmx=False, rays_override=None):
     print('[1/5] Creating Non-Sequential OpticStudio system...')
     sys_obj.new()
     if not sys_obj.make_nonsequential():
@@ -237,6 +238,10 @@ def build(sys_obj, zp, c, out, open_results=False, open_zmx=False):
 
     print('[2/5] Configuring source, refractive STL lens, and detector...')
     rays = c['analysisRays']
+    if rays_override is not None and not c['weightedSource']:
+        if rays_override < 1:
+            raise ValueError('rays_override must be positive')
+        rays = int(rays_override)
     if c['weightedSource']:
         path = HERE/'detector_source.DAT'
         with path.open('rb') as stream:
@@ -291,7 +296,7 @@ def build(sys_obj, zp, c, out, open_results=False, open_zmx=False):
     zmx_path = out/'caustic_project.zmx'
     sys_obj.save_as(str(zmx_path))
 
-    print(f'[3/5] Running Non-Sequential ray trace ({rays:,} rays)...')
+    print(f'[3/5] Running Non-Sequential ray trace ({rays:,} rays)...', flush=True)
     trace = sys_obj.Tools.OpenNSCRayTrace()
     try:
         trace.ClearDetectors(0)
@@ -299,7 +304,30 @@ def build(sys_obj, zp, c, out, open_results=False, open_zmx=False):
         trace.ScatterNSCRays = False
         trace.UsePolarization = False
         trace.IgnoreErrors = False
-        trace.RunAndWaitForCompletion()
+        if hasattr(trace, 'NumberOfCores'):
+            try:
+                trace.NumberOfCores = max(1, os.cpu_count() or 1)
+            except Exception:
+                pass
+        start = time.monotonic()
+        if hasattr(trace, 'Run') and hasattr(trace, 'IsRunning'):
+            trace.Run()
+            last_pct = -1
+            last_beat = start
+            while trace.IsRunning:
+                pct = int(getattr(trace, 'Progress', 0))
+                now = time.monotonic()
+                elapsed = now - start
+                if pct != last_pct or (now - last_beat) >= 10.0:
+                    print(f'      Ray trace progress: {pct}% ({elapsed:.0f}s elapsed)', flush=True)
+                    last_pct = pct
+                    last_beat = now
+                time.sleep(0.5)
+            if hasattr(trace, 'WaitForCompletion'):
+                trace.WaitForCompletion()
+        else:
+            trace.RunAndWaitForCompletion()
+        print(f'      Ray trace finished in {time.monotonic() - start:.1f}s', flush=True)
         if not trace.Succeeded:
             raise RuntimeError(trace.ErrorMessage)
     finally:
@@ -335,15 +363,17 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='Build, trace, and report a Zemax caustic lens project.')
     parser.add_argument('--no-open', action='store_true', help='Do not auto-open the report or OpticStudio project.')
     parser.add_argument('--open-zmx', action='store_true', help='Also open caustic_project.zmx in OpticStudio when finished.')
+    parser.add_argument('--rays', type=int, default=None, help='Override analysis ray count for non-file sources.')
     args = parser.parse_args()
     config = json.loads((HERE/'caustic_project_config.json').read_text(encoding='utf-8'))
     output = Path(mkdtemp(prefix='trace_', dir=HERE))
-    print('Output folder:', output)
+    print('Output folder:', output, flush=True)
     zos = zp.ZOS()
     system = zos.connect(mode='standalone')
     try:
         build(system, zp, config, output,
               open_results=not args.no_open,
-              open_zmx=args.open_zmx)
+              open_zmx=args.open_zmx,
+              rays_override=args.rays)
     finally:
         zos.disconnect()

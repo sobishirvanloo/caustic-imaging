@@ -123,7 +123,7 @@ bool exportZemaxProjectPackage(const QString &destinationDir,
     auto opt = options;
     opt.weightedSource |= opt.settings.sourceDistance > 0 || run.exists("source.png");
     opt.detectorPixels = target.width();
-    opt.analysisRays = qMax(opt.analysisRays, qMin(32000000, 256*target.width()*target.width()));
+    opt.analysisRays = qMax(250000, qMin(1000000, 32 * target.width() * target.width()));
     for (const auto &file : {opt.stlSourcePath, opt.objSourcePath, opt.datSourcePath})
         if (QFileInfo(file).size() <= 0) return fail("Missing lens file: " + file);
     QStringList files{"target.png"};
