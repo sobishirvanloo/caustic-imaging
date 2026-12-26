@@ -41,7 +41,8 @@ def compare(flux, target):
 
 def build(sys, zp, c, out):
     sys.new()
-    sys.make_nonsequential()
+    if not sys.make_nonsequential():
+        raise RuntimeError('Cannot create a new non-sequential system')
     units = sys.SystemData.Units
     units.LensUnits = zp.constants.SystemData.ZemaxSystemUnits.Millimeters
     units.SourceUnits = zp.constants.SystemData.ZemaxSourceUnits.Watts
@@ -93,6 +94,8 @@ def build(sys, zp, c, out):
     light.Power = 1.0
     light.WaveNumber = 1
     lens, solid = make(2, types.CADPartSTL, cad)
+    lens.XPosition = lens.YPosition = lens.ZPosition = 0.0
+    lens.TiltAboutX = lens.TiltAboutY = lens.TiltAboutZ = 0.0
     solid.Scale = 1.0
     solid.IsVolume = True
     if not solid.IsVolume:

@@ -264,7 +264,7 @@ MainWindow::MainWindow(const QString &solverPath, const QString &runsRoot,
     });
 
     exportZemax_ = makeButton(QStringLiteral("Export Zemax Project"), QStringLiteral("exportZemaxButton"), QStringLiteral("primary"));
-    exportZemax_->setToolTip(QStringLiteral("Export Zemax inputs (STL, OBJ, Grid Sag .DAT, ZPL macro, ZOS-API Python script, config JSON, and instructions)."));
+    exportZemax_->setToolTip(QStringLiteral("Export Zemax inputs (STL, OBJ, Grid Sag .DAT, RunCaustic.cmd, ZPL launcher, ZOS-API Python script, config JSON, and instructions)."));
     exportZemax_->setEnabled(false);
     actions->addWidget(exportZemax_);
     connect(exportZemax_, &QPushButton::clicked, this, [this] { exportZemaxProject(); });
@@ -1011,7 +1011,7 @@ void MainWindow::exportZemaxProject() {
         QMessageBox::warning(this, QStringLiteral("Zemax export error"), err);
         return;
     }
-    status_->setText(QStringLiteral("Zemax inputs exported. Run the builder in Windows to trace."));
+    status_->setText(QStringLiteral("Zemax inputs exported. Double-click RunCaustic.cmd on Windows."));
     status_->setStyleSheet(QStringLiteral("color:%1; font-weight:bold;").arg(statusColor(themeMode_, QStringLiteral("success"))));
     resultPath_->setText(QStringLiteral("Zemax project: ") + QDir::toNativeSeparators(folder));
 }

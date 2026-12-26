@@ -211,21 +211,20 @@ void DesignTest::exportsCompleteZemaxProjectPackage() {
     QFile zpl(QDir(outDir).filePath("build_caustic_project.ZPL"));
     QVERIFY(zpl.open(QIODevice::ReadOnly));
     const QByteArray zplText = zpl.readAll();
-    QVERIFY(zplText.contains("SYSP 201, 1"));
-    QVERIFY(zplText.contains("SYSP 202, 1, 0.532000"));
-    QVERIFY(zplText.contains("SYSP 200, 1"));
-    QVERIFY(zplText.contains("num_obj = NOBJ(1)"));
-    QVERIFY(zplText.contains("NSC_SRCE"));
-    QVERIFY(zplText.contains("NSC_STLO"));
-    QVERIFY(!zplText.contains("SETNSCPROPERTY 1, 2, 1, 0,"));
-    QVERIFY(zplText.contains("NPRO(1, 2, 200, 1)"));
-    QVERIFY(zplText.contains("NSC_DETE"));
-    QVERIFY(zplText.contains("SETNSCPARAMETER 1, 3, 3, 32"));
-    QVERIFY(zplText.contains("SYSP 30, 0"));
-    QVERIFY(zplText.contains("SETNSCPOSITION 1, 3, 3, 100"));
-    QVERIFY(zplText.contains("SETNSCPARAMETER 1, 2, 2, 1"));
-    QVERIFY(!zplText.contains(", 4, 180"));
-    QVERIFY(zplText.contains("NSTR 1, 0, 0, 0, 0, 0,"));
+    QVERIFY(!zplText.contains("NOBJ("));
+    QVERIFY(zplText.contains("COMMAND "));
+    QVERIFY(zplText.contains("RunCaustic.cmd"));
+    QFile launcher(QDir(outDir).filePath("RunCaustic.cmd"));
+    QVERIFY(launcher.open(QIODevice::ReadOnly));
+    QVERIFY(launcher.readAll().contains("build_caustic_project.py"));
+    QFile config(QDir(outDir).filePath("caustic_project_config.json"));
+    QVERIFY(config.open(QIODevice::ReadOnly));
+    const auto c = QJsonDocument::fromJson(config.readAll()).object();
+    QCOMPARE(c["wavelengthNm"].toDouble(), 532.0);
+    QCOMPARE(c["detectorPixels"].toInt(), 32);
+    QCOMPARE(c["focalLengthMm"].toDouble(), 100.0);
+    QCOMPARE(c["shape"].toString(), QStringLiteral("circle"));
+    QCOMPARE(c["sourceZMm"].toDouble(), -15.0);
 }
 QTEST_MAIN(DesignTest)
 #include "test_design.moc"

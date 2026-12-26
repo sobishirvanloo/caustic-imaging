@@ -5,7 +5,6 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
-#include <QTextStream>
 #include <QImage>
 #include <climits>
 
@@ -55,36 +54,16 @@ double launchZ(const DesignSettings &s) {
     return s.sourceDistance > 0 ? -(s.sourceDistance + s.thickness)/2 : -s.thickness-10;
 }
 
-QString generateZplMacro(const ZemaxExportOptions &opt) {
-    const auto &s = opt.settings;
-    if (opt.weightedSource) return QStringLiteral("PRINT \"Use build_caustic_project.py for weighted Source File rays.\"\nEND\n");
-    QString out;
-    QTextStream ts(&out);
-    ts.setRealNumberPrecision(15);
-    ts << "! Only for a fresh three-row NSC setup with CAD Part: STL (NSC_STLO)\n"
-          "! already loaded as row 2, caustic_lens.stl, matching glass, no tilts.\n"
-          "num_obj = NOBJ(1)\nIF (num_obj != 3)\nPRINT \"Expected three NSC rows.\"\nEND\nENDIF\n"
-          "SYSP 30, 0\nSYSP 201, 1\nSYSP 202, 1, " << QString::number(s.wavelengthNm/1000,'f',6)
-       << "\nSYSP 200, 1\nSETNSCPROPERTY 1, 1, 0, 0, \"" << (s.shape=="circle" ? "NSC_SRCE" : "NSC_SRCR")
-       << "\"\nSETNSCPOSITION 1, 1, 3, " << launchZ(s)
-       << "\nSETNSCPARAMETER 1, 1, 1, " << opt.layoutRays
-       << "\nSETNSCPARAMETER 1, 1, 2, " << opt.analysisRays
-       << "\nSETNSCPARAMETER 1, 1, 3, 1\nSETNSCPARAMETER 1, 1, 4, 1"
-       << "\nSETNSCPARAMETER 1, 1, 6, " << s.lensWidth/2
-       << "\nSETNSCPARAMETER 1, 1, 7, " << s.lensHeight/2
-       << "\nSETNSCPARAMETER 1, 1, 8, 0\nSETNSCPARAMETER 1, 1, 9, 0"
-          "\nSETNSCPARAMETER 1, 2, 1, 1\nSETNSCPARAMETER 1, 2, 2, 1\nUPDATE ALL\n"
-          "IF (ABSO(NPRO(1, 2, 200, 1) - " << s.refractiveIndex << ") > 0.000001)\n"
-          "PRINT \"Check row 2 material at design wavelength.\"\nEND\nENDIF\n"
-          "SETNSCPROPERTY 1, 3, 0, 0, \"NSC_DETE\"\nSETNSCPOSITION 1, 3, 1, " << s.targetOffsetX
-       << "\nSETNSCPOSITION 1, 3, 2, " << s.targetOffsetY
-       << "\nSETNSCPOSITION 1, 3, 3, " << s.focalLength
-       << "\nSETNSCPARAMETER 1, 3, 1, " << s.targetWidth/2
-       << "\nSETNSCPARAMETER 1, 3, 2, " << s.targetHeight/2
-       << "\nSETNSCPARAMETER 1, 3, 3, " << opt.detectorPixels
-       << "\nSETNSCPARAMETER 1, 3, 4, " << opt.detectorPixels
-       << "\nUPDATE ALL\ncleared = NSDD(1, 0, 0, 0)\nNSTR 1, 0, 0, 0, 0, 0, 37411, 0\n";
-    return out;
+QString generateZplMacro() {
+    return QStringLiteral(R"ZPL(! Keep the complete export in the configured Zemax Macros directory.
+launcher$ = $MACROPATH() + "\RunCaustic.cmd"
+dq$ = $QUOTE() + $QUOTE()
+args$ = "/d /v:off /s /c " + dq$ + launcher$ + dq$
+COMMAND "C:\Windows\System32\cmd.exe", args$
+PRINT "Standalone build requested. See the console for results."
+PRINT "If no console opens, double-click RunCaustic.cmd in the export folder."
+END
+)ZPL");
 }
 
 QString generateConfigJson(const ZemaxExportOptions &opt) {
@@ -163,8 +142,10 @@ bool exportZemaxProjectPackage(const QString &destinationDir,
         if (!copyFileAtomic(run.filePath(name),dir.filePath(name),error)) return false;
     Q_INIT_RESOURCE(zemax_builder);
     const QString help = QStringLiteral(
-        "Windows, licensed OpticStudio with ZOS-API, Python. Run from this folder:\n"
-        "python -m pip install zospy==2.2.0 pillow numpy\npython build_caustic_project.py\n"
+        "Windows: licensed OpticStudio with ZOS-API and 64-bit Python 3.10-3.14 on PATH.\n"
+        "Double-click RunCaustic.cmd in the complete export. First run installs dependencies locally.\n"
+        "No manual NSC setup. For ZPL, put the entire export directly in the configured Macros folder\n"
+        "without mixing projects. ZPL only requests launch; check the console for success.\n"
         "The standalone builder installs uniquely named copies in the Zemax Objects folders.\n"
         "It uses a monochromatic model glass matched at the design wavelength, not a dispersion fit.\n"
         "Check trace_*/zemax_metrics.json, zemax_detector.csv and zemax_error.png.\n"
@@ -172,14 +153,13 @@ bool exportZemaxProjectPackage(const QString &destinationDir,
         "target.png is the prepared grayscale input. detector.* is a direct STL prediction only.\n"
         "TV = half the absolute difference sum after normalizing both images to unit power.\n"
         "No diffraction, scattering, polarization, ghosts or fabrication errors are modeled in the prediction.\n"
-        "Optional ZPL for uniform parallel input only: new NSC system, three rows. Leave rows 1 and 3 blank.\n"
-        "Load caustic_lens.stl as CAD Part: STL at origin, row 2, mm, zero tilts. Assign matching glass first.\n"
         "Do not use Grid Sag as a second lens. Source File DAT contains launch rays, not surface data.\n");
     return copyFileAtomic(opt.stlSourcePath,dir.filePath("caustic_lens.stl"),error)
         && copyFileAtomic(opt.objSourcePath,dir.filePath("caustic_lens.obj"),error)
         && copyFileAtomic(opt.datSourcePath,dir.filePath("caustic_lens_grid_sag.dat"),error)
         && copyFileAtomic(":/build_caustic_project.py",dir.filePath("build_caustic_project.py"),error)
-        && writeTextAtomic(dir.filePath("build_caustic_project.ZPL"),generateZplMacro(opt),error)
+        && writeTextAtomic(dir.filePath("build_caustic_project.ZPL"),generateZplMacro(),error)
+        && copyFileAtomic(":/RunCaustic.cmd",dir.filePath("RunCaustic.cmd"),error)
         && writeTextAtomic(dir.filePath("README_ZEMAX.txt"),help,error)
         && writeTextAtomic(dir.filePath("caustic_project_config.json"),generateConfigJson(opt),error);
 }
