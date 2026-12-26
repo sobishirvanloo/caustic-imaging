@@ -39,6 +39,21 @@ def compare(flux, target):
                 receivedFlux=float(flux.sum())), actual/ref.max(), diff/ref.max()
 
 
+def lens_index(nce, size):
+    # Import after ZOSPy has initialized the CLR. GetIndex needs a sized Double[].
+    from System import Array, Double
+    indices = Array[Double](size)
+    result = nce.GetIndex(2, size, indices)
+    if isinstance(result, tuple):
+        result, indices = result
+    if indices is None or len(indices) != size or not result:
+        raise RuntimeError(f'GetIndex failed for lens 2 ({size} wavelengths): {result}')
+    actual = float(indices[0])
+    if not math.isfinite(actual) or actual <= 1:
+        raise RuntimeError('Cannot read back the lens index')
+    return actual
+
+
 def build(sys, zp, c, out):
     sys.new()
     if not sys.make_nonsequential():
@@ -107,10 +122,7 @@ def build(sys, zp, c, out):
     for _ in range(8):
         zp.solvers.material_model(lens.MaterialCell, nd, 50.0, 0.0)
         sys.update_status()
-        _, indices = nce.GetIndex(2, 1)
-        actual = float(indices[0])
-        if not math.isfinite(actual) or actual <= 1:
-            raise RuntimeError('Cannot read back the lens index')
+        actual = lens_index(nce, waves.NumberOfWavelengths)
         if abs(actual - desired) < 1e-6:
             break
         nd += desired - actual
