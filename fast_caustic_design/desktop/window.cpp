@@ -15,6 +15,7 @@
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QIcon>
+#include <QImageIOHandler>
 #include <QImageReader>
 #include <QKeySequence>
 #include <QJsonDocument>
@@ -335,7 +336,7 @@ MainWindow::MainWindow(const QString &solverPath, const QString &runsRoot,
     auto *targetRow = new QHBoxLayout;
     target_ = new QLineEdit;
     target_->setObjectName(QStringLiteral("targetPath"));
-    target_->setPlaceholderText(QStringLiteral("Square PNG, JPG or WebP image"));
+    target_->setPlaceholderText(QStringLiteral("PNG, JPG, WebP or BMP image (auto-fits lens size)"));
     targetRow->addWidget(target_, 1);
     auto *browse = makeButton(QStringLiteral("Browse"));
     targetRow->addWidget(browse);
@@ -344,6 +345,7 @@ MainWindow::MainWindow(const QString &solverPath, const QString &runsRoot,
     connect(target_, &QLineEdit::textChanged, this, [this](const QString &path) {
         previewMode_->setCurrentIndex(0);
         previewMode_->setEnabled(false);
+        adaptLensSizeToImage(path);
         updatePreview(path);
     });
     auto *samples = new QHBoxLayout;
@@ -720,10 +722,50 @@ void MainWindow::resizeEvent(QResizeEvent *event) {
 }
 
 void MainWindow::chooseImage(QLineEdit *field) {
-    const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("Choose a square image"),
+    const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("Choose an image"),
                                                      QDir::homePath(), QStringLiteral("Images (*.png *.jpg *.jpeg *.webp *.bmp)"),
                                                      nullptr, QFileDialog::DontUseNativeDialog);
     if (!path.isEmpty()) field->setText(path);
+}
+
+void MainWindow::adaptLensSizeToImage(const QString &path) {
+    QImageReader reader(path);
+    reader.setAutoTransform(true);
+    QSize sz = reader.size();
+    if (!sz.isValid() || sz.width() <= 0 || sz.height() <= 0) {
+        const QImage img = reader.read();
+        if (img.isNull()) return;
+        sz = img.size();
+    } else if (reader.transformation() & QImageIOHandler::TransformationRotate90) {
+        sz.transpose();
+    }
+    const double iw = static_cast<double>(sz.width());
+    const double ih = static_cast<double>(sz.height());
+    const double ref = qMax(lensWidth_->value(), lensHeight_->value());
+    double newW = ref;
+    double newH = ref;
+    if (iw >= ih) {
+        newH = qMax(0.1, ref * (ih / iw));
+    } else {
+        newW = qMax(0.1, ref * (iw / ih));
+    }
+    lensWidth_->blockSignals(true);
+    lensHeight_->blockSignals(true);
+    trgWidth_->blockSignals(true);
+    trgHeight_->blockSignals(true);
+    lensWidth_->setValue(newW);
+    lensHeight_->setValue(newH);
+    trgWidth_->setValue(newW);
+    trgHeight_->setValue(newH);
+    lensWidth_->blockSignals(false);
+    lensHeight_->blockSignals(false);
+    trgWidth_->blockSignals(false);
+    trgHeight_->blockSignals(false);
+    updateOpticalReadout();
+    status_->setText(QStringLiteral("Image loaded (%1 x %2 px). Initial lens & target size set to %3 x %4 mm.")
+                         .arg(sz.width()).arg(sz.height())
+                         .arg(newW, 0, 'f', 1).arg(newH, 0, 'f', 1));
+    status_->setStyleSheet(QString());
 }
 
 void MainWindow::updatePreview(const QString &path) {

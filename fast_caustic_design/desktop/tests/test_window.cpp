@@ -3,6 +3,7 @@
 #include <QFile>
 #include <QImage>
 #include <QComboBox>
+#include <QDoubleSpinBox>
 #include <QGroupBox>
 #include <QRegularExpression>
 #include <QLineEdit>
@@ -19,7 +20,7 @@ private slots:
     void brandingAssets();
     void interfaceIsEntirelyEnglish();
     void runsSolverAndSavesObj();
-    void rejectsRectangularTargetWithoutLaunchingSolver();
+    void adaptsLensSizeToRectangularTarget();
     void runsRealSolverWhenAvailable();
     void runsRealSolverWithDefaultsWhenAvailable();
     void reportsSolverErrorAndLogPath();
@@ -86,16 +87,20 @@ void WindowTest::runsSolverAndSavesObj() {
     QCOMPARE(saved.readAll(), QByteArray("v 0 0 0\nf 1 1 1\n"));
 }
 
-void WindowTest::rejectsRectangularTargetWithoutLaunchingSolver() {
+void WindowTest::adaptsLensSizeToRectangularTarget() {
     QTemporaryDir dir;
-    QImage target(16, 8, QImage::Format_RGB32);
-    target.fill(Qt::black);
-    QVERIFY(target.save(dir.filePath("bad.png")));
+    QImage target(160, 80, QImage::Format_RGB32);
+    for (int y = 0; y < 80; ++y)
+        for (int x = 0; x < 160; ++x)
+            target.setPixelColor(x, y, QColor(x, y * 2, 120));
+    QVERIFY(target.save(dir.filePath("wide.png")));
     MainWindow window(QCoreApplication::applicationFilePath(), dir.filePath("runs"), QString());
-    window.findChild<QLineEdit *>("targetPath")->setText(dir.filePath("bad.png"));
-    window.findChild<QPushButton *>("runButton")->click();
-    QVERIFY(window.findChild<QLabel *>("runStatus")->text().contains(QStringLiteral("square")));
-    QVERIFY(window.findChild<QPushButton *>("runButton")->isEnabled());
+    window.findChild<QLineEdit *>("targetPath")->setText(dir.filePath("wide.png"));
+    QVERIFY(qAbs(window.findChild<QDoubleSpinBox *>("lensWidth")->value() - 50.0) < 1e-4);
+    QVERIFY(qAbs(window.findChild<QDoubleSpinBox *>("lensHeight")->value() - 25.0) < 1e-4);
+    QVERIFY(qAbs(window.findChild<QDoubleSpinBox *>("targetWidth")->value() - 50.0) < 1e-4);
+    QVERIFY(qAbs(window.findChild<QDoubleSpinBox *>("targetHeight")->value() - 25.0) < 1e-4);
+    QVERIFY(window.findChild<QLabel *>("runStatus")->text().contains(QStringLiteral("50.0 x 25.0 mm")));
 }
 
 void WindowTest::runsRealSolverWhenAvailable() {

@@ -18,11 +18,11 @@ bool prepareImage(const QString &path, int maxSide, const QString &destination, 
     reader.setAutoTransform(true);
     QImage image = reader.read();
     if (image.isNull()) return fail(QStringLiteral("Could not read the image: %1").arg(reader.errorString()));
-    if (image.width() != image.height()) return fail(QStringLiteral("The image must be square."));
-    if (image.width() < 8 || image.width() > 2048 || maxSide < 8 || maxSide > 512)
-        return fail(QStringLiteral("Image dimensions or computation size are outside the allowed range."));
-    const int side = qMin(maxSide, image.width());
-    if (side != image.width()) image = image.scaled(side, side, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    if (image.width() < 8 || image.width() > 2048 || image.height() < 8 || image.height() > 2048 || maxSide < 8 || maxSide > 512)
+        return fail(QStringLiteral("Image dimensions or computation size are outside the allowed range (8-2048 px)."));
+    const int side = qMin(maxSide, qMax(image.width(), image.height()));
+    if (image.width() != side || image.height() != side)
+        image = image.scaled(side, side, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
     QImage gray(side, side, QImage::Format_RGB32);
     gray.fill(Qt::white);
     {

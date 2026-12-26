@@ -37,6 +37,7 @@ private:
     void appendOutput();
     void finished(int code, QProcess::ExitStatus status);
     void updatePreview(const QString &path);
+    void adaptLensSizeToImage(const QString &path);
     void updateOpticalReadout();
     void rebuildMaterialList(const QString &selectName = {});
     void applySelectedMaterial();

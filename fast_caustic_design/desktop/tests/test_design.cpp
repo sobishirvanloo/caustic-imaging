@@ -9,7 +9,7 @@ class DesignTest : public QObject {
     Q_OBJECT
 private slots:
     void convertsSquareImageToSmallGrayscalePng();
-    void rejectsNonSquareAndZeroPowerImages();
+    void acceptsRectangularAndRejectsZeroPowerImages();
     void treatsTransparentPixelsAsWhiteBackground();
     void forwardsSettingsAsSeparateArguments();
     void computesDispersionForBuiltinMaterials();
@@ -33,14 +33,20 @@ void DesignTest::convertsSquareImageToSmallGrayscalePng() {
     QCOMPARE(prepared.pixelColor(2, 3).green(), prepared.pixelColor(2, 3).blue());
 }
 
-void DesignTest::rejectsNonSquareAndZeroPowerImages() {
+void DesignTest::acceptsRectangularAndRejectsZeroPowerImages() {
     QTemporaryDir dir;
     QImage rectangle(16, 8, QImage::Format_RGB32);
-    rectangle.fill(Qt::black);
+    for (int y = 0; y < 8; ++y)
+        for (int x = 0; x < 16; ++x)
+            rectangle.setPixelColor(x, y, QColor(x * 15, y * 25, 100));
     QVERIFY(rectangle.save(dir.filePath("rectangle.png")));
     QString error;
-    QVERIFY(!prepareImage(dir.filePath("rectangle.png"), 8, dir.filePath("output.png"), &error));
-    QVERIFY(error.contains(QStringLiteral("square")));
+    QVERIFY2(prepareImage(dir.filePath("rectangle.png"), 8, dir.filePath("rect_out.png"), &error), qPrintable(error));
+    QCOMPARE(QImage(dir.filePath("rect_out.png")).size(), QSize(8, 8));
+    QImage tiny(4, 4, QImage::Format_RGB32);
+    tiny.fill(Qt::white);
+    QVERIFY(tiny.save(dir.filePath("tiny.png")));
+    QVERIFY(!prepareImage(dir.filePath("tiny.png"), 8, dir.filePath("output.png"), &error));
     QImage flat(16, 16, QImage::Format_RGB32);
     flat.fill(Qt::white);
     QVERIFY(flat.save(dir.filePath("flat.png")));
