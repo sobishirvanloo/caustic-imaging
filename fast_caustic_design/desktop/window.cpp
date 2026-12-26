@@ -32,6 +32,7 @@
 #include <QSpinBox>
 #include <QSplitter>
 #include <QStatusBar>
+#include <QTabBar>
 #include <QTextCursor>
 #include <QTextEdit>
 #include <QTimer>
@@ -305,6 +306,16 @@ MainWindow::MainWindow(const QString &solverPath, const QString &runsRoot,
     sideOuter->setContentsMargins(12, 10, 12, 12);
     sideOuter->setSpacing(10);
 
+    // Separate top tabs for Refractive (Lens) and Reflective (Mirror) modes
+    modeTabs_ = new QTabBar;
+    modeTabs_->setObjectName(QStringLiteral("opticalModeTabs"));
+    modeTabs_->setExpanding(true);
+    modeTabs_->setDrawBase(false);
+    modeTabs_->addTab(QStringLiteral("Refractive (Lens)"));
+    modeTabs_->addTab(QStringLiteral("Reflective (Mirror)"));
+    modeTabs_->setToolTip(QStringLiteral("Switch between refractive transmissive lens and reflective mirror caustic design."));
+    sideOuter->addWidget(modeTabs_);
+
     auto *scroll = new QScrollArea;
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
@@ -417,7 +428,7 @@ MainWindow::MainWindow(const QString &solverPath, const QString &runsRoot,
     geomForm->addRow(QStringLiteral("Mesh resolution"), resolution_);
     addCollapsibleSection(sections, QStringLiteral("LENS GEOMETRY"), geomBody, false);
 
-    // 4. Optics & Material
+    // 4a. Shared optical distance & source
     auto *optBody = new QWidget;
     auto *optForm = new QFormLayout(optBody);
     optForm->setContentsMargins(0, 4, 0, 6);
@@ -429,10 +440,30 @@ MainWindow::MainWindow(const QString &solverPath, const QString &runsRoot,
     focal_->setSingleStep(5.0);
     focal_->setValue(100.0);
     focal_->setSuffix(QStringLiteral(" mm"));
-    optForm->addRow(QStringLiteral("Detector Z from minimum sag (mm)"), focal_);
+    optForm->addRow(QStringLiteral("Screen distance f (mm)"), focal_);
     fNumberLabel_ = new QLabel(QStringLiteral("f/2.00"));
     fNumberLabel_->setObjectName(QStringLiteral("fNumberLabel"));
     optForm->addRow(QStringLiteral("Effective f/#"), fNumberLabel_);
+    srcDist_ = new QDoubleSpinBox;
+    srcDist_->setObjectName(QStringLiteral("sourceDistance"));
+    srcDist_->setRange(0.0, 100000.0);
+    srcDist_->setDecimals(3);
+    srcDist_->setSingleStep(10.0);
+    srcDist_->setValue(0.0);
+    srcDist_->setSuffix(QStringLiteral(" mm"));
+    srcDist_->setSpecialValueText(QStringLiteral("Infinity (collimated)"));
+    optForm->addRow(QStringLiteral("Apparent source distance (mm)"), srcDist_);
+    addCollapsibleSection(sections, QStringLiteral("OPTICAL DISTANCE"), optBody, false);
+
+    // 4b. Dedicated Refractive (Lens) section — visible only on Refractive tab
+    refractiveSection_ = new QWidget;
+    auto *refrWrap = new QVBoxLayout(refractiveSection_);
+    refrWrap->setContentsMargins(0, 0, 0, 0);
+    refrWrap->setSpacing(4);
+    auto *refrBody = new QWidget;
+    auto *refrForm = new QFormLayout(refrBody);
+    refrForm->setContentsMargins(0, 4, 0, 6);
+    refrForm->setSpacing(8);
     wavelength_ = new QDoubleSpinBox;
     wavelength_->setObjectName(QStringLiteral("wavelengthNm"));
     wavelength_->setRange(150.0, 20000.0);
@@ -440,12 +471,12 @@ MainWindow::MainWindow(const QString &solverPath, const QString &runsRoot,
     wavelength_->setSingleStep(10.0);
     wavelength_->setValue(587.6);
     wavelength_->setSuffix(QStringLiteral(" nm"));
-    optForm->addRow(QStringLiteral("Wavelength (nm)"), wavelength_);
+    refrForm->addRow(QStringLiteral("Wavelength (nm)"), wavelength_);
     material_ = new QComboBox;
     material_->setObjectName(QStringLiteral("materialPreset"));
     material_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     material_->setMinimumContentsLength(14);
-    optForm->addRow(QStringLiteral("Material (Zemax)"), material_);
+    refrForm->addRow(QStringLiteral("Material (Zemax)"), material_);
     auto *matButtons = new QHBoxLayout;
     matButtons->setSpacing(6);
     auto *importAgfBtn = makeButton(QStringLiteral("Import .AGF"), QStringLiteral("importAgfButton"));
@@ -456,29 +487,55 @@ MainWindow::MainWindow(const QString &solverPath, const QString &runsRoot,
     addCustomBtn->setToolTip(QStringLiteral("Define and save a custom material."));
     matButtons->addWidget(importAgfBtn);
     matButtons->addWidget(addCustomBtn);
-    optForm->addRow(QString(), matButtons);
+    refrForm->addRow(QString(), matButtons);
     materialInfo_ = new QLabel;
     materialInfo_->setObjectName(QStringLiteral("materialInfo"));
     materialInfo_->setProperty("role", QStringLiteral("hint"));
     materialInfo_->setWordWrap(true);
-    optForm->addRow(QString(), materialInfo_);
+    refrForm->addRow(QString(), materialInfo_);
     ior_ = new QDoubleSpinBox;
     ior_->setObjectName(QStringLiteral("refractiveIndex"));
     ior_->setRange(1.01, 5.0);
     ior_->setDecimals(5);
     ior_->setSingleStep(0.01);
     ior_->setValue(1.5400);
-    optForm->addRow(QStringLiteral("Refractive index n"), ior_);
-    srcDist_ = new QDoubleSpinBox;
-    srcDist_->setObjectName(QStringLiteral("sourceDistance"));
-    srcDist_->setRange(0.0, 100000.0);
-    srcDist_->setDecimals(3);
-    srcDist_->setSingleStep(10.0);
-    srcDist_->setValue(0.0);
-    srcDist_->setSuffix(QStringLiteral(" mm"));
-    srcDist_->setSpecialValueText(QStringLiteral("Infinity (collimated)"));
-    optForm->addRow(QStringLiteral("Apparent source distance (mm)"), srcDist_);
-    addCollapsibleSection(sections, QStringLiteral("OPTICS & MATERIAL"), optBody, false);
+    refrForm->addRow(QStringLiteral("Refractive index n"), ior_);
+    addCollapsibleSection(refrWrap, QStringLiteral("REFRACTIVE LENS MATERIAL"), refrBody, false);
+    sections->addWidget(refractiveSection_);
+
+    // 4c. Dedicated Reflective (Mirror) section — visible only on Reflective tab
+    reflectiveSection_ = new QWidget;
+    auto *reflWrap = new QVBoxLayout(reflectiveSection_);
+    reflWrap->setContentsMargins(0, 0, 0, 0);
+    reflWrap->setSpacing(4);
+    auto *reflBody = new QWidget;
+    auto *reflForm = new QFormLayout(reflBody);
+    reflForm->setContentsMargins(0, 4, 0, 6);
+    reflForm->setSpacing(8);
+    reflectAngle_ = new QDoubleSpinBox;
+    reflectAngle_->setObjectName(QStringLiteral("reflectAngle"));
+    reflectAngle_->setRange(0.0, 75.0);
+    reflectAngle_->setDecimals(1);
+    reflectAngle_->setSingleStep(5.0);
+    reflectAngle_->setValue(30.0);
+    reflectAngle_->setSuffix(QStringLiteral(" deg"));
+    reflectAngle_->setToolTip(QStringLiteral("Polar reflection angle from the mirror +Z normal (0 = on-axis, 30-45 deg avoids shadowing)."));
+    reflForm->addRow(QStringLiteral("Reflection angle (deg)"), reflectAngle_);
+    reflectAzimuth_ = new QDoubleSpinBox;
+    reflectAzimuth_->setObjectName(QStringLiteral("reflectAzimuth"));
+    reflectAzimuth_->setRange(0.0, 360.0);
+    reflectAzimuth_->setDecimals(1);
+    reflectAzimuth_->setSingleStep(15.0);
+    reflectAzimuth_->setValue(0.0);
+    reflectAzimuth_->setSuffix(QStringLiteral(" deg"));
+    reflectAzimuth_->setToolTip(QStringLiteral("Direction around the Z axis for the reflected beam (0 = +X, 90 = +Y, 180 = -X, 270 = -Y)."));
+    reflForm->addRow(QStringLiteral("Reflection azimuth (deg)"), reflectAzimuth_);
+    auto *reflHint = new QLabel(QStringLiteral("Mirror mode has zero chromatic aberration. Recommended angle: 0-45 deg to avoid occlusion."));
+    reflHint->setProperty("role", QStringLiteral("hint"));
+    reflHint->setWordWrap(true);
+    reflForm->addRow(QString(), reflHint);
+    addCollapsibleSection(reflWrap, QStringLiteral("REFLECTIVE MIRROR ANGLES"), reflBody, false);
+    sections->addWidget(reflectiveSection_);
 
     // 5. Target screen
     auto *trgBody = new QWidget;
@@ -596,6 +653,9 @@ MainWindow::MainWindow(const QString &solverPath, const QString &runsRoot,
 
     // Signals for live updates
     connect(shape_, qOverload<int>(&QComboBox::currentIndexChanged), this, [this] { updateOpticalReadout(); });
+    connect(modeTabs_, &QTabBar::currentChanged, this, [this] { updateOpticalReadout(); });
+    connect(reflectAngle_, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this] { updateOpticalReadout(); });
+    connect(reflectAzimuth_, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this] { updateOpticalReadout(); });
     connect(focal_, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this] { updateOpticalReadout(); });
     connect(lensWidth_, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this] { updateOpticalReadout(); });
     connect(lensHeight_, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this] { updateOpticalReadout(); });
@@ -701,9 +761,21 @@ void MainWindow::updateOpticalReadout() {
     } else {
         statAperture_->setText(QStringLiteral("%1 × %2 mm  ·  Rect").arg(w, 0, 'f', 1).arg(h, 0, 'f', 1));
     }
-    const int matIdx = material_->currentData().toInt();
-    const QString matName = (matIdx >= 0 && matIdx < materials_.size()) ? materials_[matIdx].name : QStringLiteral("CUSTOM");
-    statMaterial_->setText(QStringLiteral("%1  ·  n = %2").arg(matName).arg(ior_->value(), 0, 'f', 4));
+    const bool isReflective = (modeTabs_->currentIndex() == 1);
+    refractiveSection_->setVisible(!isReflective);
+    reflectiveSection_->setVisible(isReflective);
+    if (run_) {
+        run_->setText(isReflective ? QStringLiteral("Build mirror model") : QStringLiteral("Build lens model"));
+    }
+    if (isReflective) {
+        statMaterial_->setText(QStringLiteral("MIRROR  ·  %1 deg  ·  az %2")
+                                   .arg(reflectAngle_->value(), 0, 'f', 1)
+                                   .arg(reflectAzimuth_->value(), 0, 'f', 0));
+    } else {
+        const int matIdx = material_->currentData().toInt();
+        const QString matName = (matIdx >= 0 && matIdx < materials_.size()) ? materials_[matIdx].name : QStringLiteral("CUSTOM");
+        statMaterial_->setText(QStringLiteral("%1  ·  n = %2").arg(matName).arg(ior_->value(), 0, 'f', 4));
+    }
 }
 
 void MainWindow::rebuildMaterialList(const QString &selectName) {
@@ -884,6 +956,9 @@ void MainWindow::startDesign() {
     settings.lensWidth = lensWidth_->value();
     settings.lensHeight = lensHeight_->value();
     settings.shape = shape_->currentData().toString();
+    settings.opticalMode = (modeTabs_->currentIndex() == 1) ? QStringLiteral("reflective") : QStringLiteral("refractive");
+    settings.reflectAngleDeg = reflectAngle_->value();
+    settings.reflectAzimuthDeg = reflectAzimuth_->value();
     settings.refractiveIndex = ior_->value();
     settings.wavelengthNm = wavelength_->value();
     const int matIdx = material_->currentData().toInt();
@@ -998,7 +1073,10 @@ void MainWindow::exportZemaxProject() {
     if (folder.isEmpty()) return;
     ZemaxExportOptions opts;
     opts.settings = lastSettings_;
-    opts.weightedSource = lastSettings_.sourceDistance > 0 || QFileInfo::exists(QDir(currentDir_).filePath("source.png"));
+    const bool isReflective = (lastSettings_.opticalMode == QStringLiteral("reflective"));
+    opts.weightedSource = isReflective
+        ? (lastSettings_.reflectAngleDeg > 0.0 || lastSettings_.sourceDistance > 0.0 || QFileInfo::exists(QDir(currentDir_).filePath("source.png")))
+        : (lastSettings_.sourceDistance > 0.0 || QFileInfo::exists(QDir(currentDir_).filePath("source.png")));
     opts.abbeNumber = lastAbbe_;
     opts.materialCatalog = lastCatalog_;
     opts.objSourcePath = outputPath_;

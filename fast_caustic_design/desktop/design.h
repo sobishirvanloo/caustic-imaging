@@ -18,6 +18,9 @@ struct DesignSettings {
     int outerIterations = 10;
     bool centerXY = true;
     QString shape = QStringLiteral("rect");
+    QString opticalMode = QStringLiteral("refractive"); // "refractive" or "reflective"
+    double reflectAngleDeg = 30.0;
+    double reflectAzimuthDeg = 0.0;
     int iterations = 200;
     double contrastLimit = 200.0;
     QString stlOutput;

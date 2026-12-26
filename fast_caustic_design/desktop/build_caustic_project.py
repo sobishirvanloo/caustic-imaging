@@ -202,6 +202,18 @@ def open_outputs(report_path, zmx_path, open_zmx=False):
             print(f'Note: could not open OpticStudio project automatically: {exc}')
 
 
+def _euler_xyz_deg(u, v, d):
+    # R = Rz(rz) @ Ry(ry) @ Rx(rx) with columns [u, v, d] (OpticStudio NSC Order=0)
+    ry = math.asin(max(-1.0, min(1.0, -u[2])))
+    if abs(math.cos(ry)) > 1e-6:
+        rx = math.atan2(v[2], d[2])
+        rz = math.atan2(u[1], u[0])
+    else:
+        rx = math.atan2(-d[1], v[1])
+        rz = 0.0
+    return math.degrees(rx), math.degrees(ry), math.degrees(rz)
+
+
 def build(sys_obj, zp, c, out, open_results=False, open_zmx=False, rays_override=None):
     print('[1/5] Creating Non-Sequential OpticStudio system...')
     sys_obj.new()
@@ -236,7 +248,21 @@ def build(sys_obj, zp, c, out, open_results=False, open_zmx=False, rays_override
             raise RuntimeError(f'Cannot set object {i}: {kind}')
         return row, row.ObjectData
 
-    print('[2/5] Configuring source, refractive STL lens, and detector...')
+    print('[2/5] Configuring source, optical surface, and detector...')
+    is_reflective = c.get('opticalMode', 'refractive') == 'reflective'
+    theta_deg = float(c.get('reflectAngleDeg', 0.0))
+    phi_deg = float(c.get('reflectAzimuthDeg', 0.0))
+    th, ph = math.radians(theta_deg), math.radians(phi_deg)
+    ct, st, cp, sp = math.cos(th), math.sin(th), math.cos(ph), math.sin(ph)
+    d_vec = (st * cp, st * sp, ct)
+    u0 = (ct * cp, ct * sp, -st)
+    v0 = (-sp, cp, 0.0)
+    # Untwist detector basis by -phi around d to match ReflectFrame (zero-curl at all azimuths)
+    u_vec = tuple(cp * u0[k] - sp * v0[k] for k in range(3))
+    v_vec = tuple(sp * u0[k] + cp * v0[k] for k in range(3))
+    s0_vec = (-st * cp, -st * sp, ct)
+    det_rx, det_ry, det_rz = _euler_xyz_deg(u_vec, v_vec, d_vec)
+
     rays = c['analysisRays']
     if rays_override is not None and not c['weightedSource']:
         if rays_override < 1:
@@ -251,13 +277,30 @@ def build(sys_obj, zp, c, out, open_results=False, open_zmx=False, rays_override
         name = install(path, objects/'Sources'/'Source Files')
         source, light = make(1, types.SourceFile, name)
         light.Randomize = False
+        source.XPosition = source.YPosition = 0.0
+        source.ZPosition = 0.0 if is_reflective else c['sourceZMm']
+        source.TiltAboutX = source.TiltAboutY = source.TiltAboutZ = 0.0
+    elif is_reflective:
+        # Uniform collimated on-axis (0 deg) mirror: source sits on +Z firing along -Z
+        source, light = make(1, types.SourceEllipse if c['shape'] == 'circle' else types.SourceRectangle)
+        light.XHalfWidth = c['lensWidthMm'] / 2
+        light.YHalfWidth = c['lensHeightMm'] / 2
+        light.SourceDistance = 0.0
+        light.CosineExponent = 0.0
+        dist = max(20.0, c['minThicknessMm'] * 4.0, max(c['lensWidthMm'], c['lensHeightMm']) * 1.2)
+        source.XPosition = dist * s0_vec[0]
+        source.YPosition = dist * s0_vec[1]
+        source.ZPosition = dist * s0_vec[2]
+        source.TiltAboutX = 180.0
+        source.TiltAboutY = -theta_deg
+        source.TiltAboutZ = phi_deg
     else:
         source, light = make(1, types.SourceEllipse if c['shape']=='circle' else types.SourceRectangle)
         light.XHalfWidth = c['lensWidthMm']/2
         light.YHalfWidth = c['lensHeightMm']/2
         light.SourceDistance = 0.0
         light.CosineExponent = 0.0
-    source.ZPosition = c['sourceZMm']
+        source.ZPosition = c['sourceZMm']
     light.NumberOfLayoutRays = min(rays, c['layoutRays'])
     light.NumberOfAnalysisRays = rays
     light.Power = 1.0
@@ -269,23 +312,36 @@ def build(sys_obj, zp, c, out, open_results=False, open_zmx=False, rays_override
     solid.IsVolume = True
     if not solid.IsVolume:
         raise RuntimeError('STL must be a refractive volume')
-    # Fit a monochromatic surrogate. IndexNd is not n(lambda).
-    desired = c['refractiveIndex']
-    actual = None
-    nd = desired
-    for _ in range(8):
-        zp.solvers.material_model(lens.MaterialCell, nd, 50.0, 0.0)
-        sys_obj.update_status()
-        actual = lens_index(nce, waves.NumberOfWavelengths)
-        if abs(actual - desired) < 1e-6:
-            break
-        nd += desired - actual
+    if is_reflective:
+        lens.Material = 'MIRROR'
+        actual = 1.0
     else:
-        raise RuntimeError(f'Index mismatch: {actual} vs {desired}')
+        # Fit a monochromatic surrogate. IndexNd is not n(lambda).
+        desired = c['refractiveIndex']
+        actual = None
+        nd = desired
+        for _ in range(8):
+            zp.solvers.material_model(lens.MaterialCell, nd, 50.0, 0.0)
+            sys_obj.update_status()
+            actual = lens_index(nce, waves.NumberOfWavelengths)
+            if abs(actual - desired) < 1e-6:
+                break
+            nd += desired - actual
+        else:
+            raise RuntimeError(f'Index mismatch: {actual} vs {desired}')
     detector, screen = make(3, types.DetectorRectangle)
-    detector.XPosition = c['targetOffsetXMm']
-    detector.YPosition = c['targetOffsetYMm']
-    detector.ZPosition = c['focalLengthMm']
+    if is_reflective:
+        ox, oy, f_mm = c['targetOffsetXMm'], c['targetOffsetYMm'], c['focalLengthMm']
+        detector.XPosition = f_mm * d_vec[0] + ox * u_vec[0] + oy * v_vec[0]
+        detector.YPosition = f_mm * d_vec[1] + ox * u_vec[1] + oy * v_vec[1]
+        detector.ZPosition = f_mm * d_vec[2] + ox * u_vec[2] + oy * v_vec[2]
+        detector.TiltAboutX = det_rx
+        detector.TiltAboutY = det_ry
+        detector.TiltAboutZ = det_rz
+    else:
+        detector.XPosition = c['targetOffsetXMm']
+        detector.YPosition = c['targetOffsetYMm']
+        detector.ZPosition = c['focalLengthMm']
     screen.XHalfWidth = c['targetWidthMm']/2
     screen.YHalfWidth = c['targetHeightMm']/2
     n = c['detectorPixels']

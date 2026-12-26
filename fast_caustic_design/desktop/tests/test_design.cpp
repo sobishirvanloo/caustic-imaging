@@ -72,6 +72,9 @@ void DesignTest::forwardsSettingsAsSeparateArguments() {
     settings.lensWidth = 50.0;
     settings.lensHeight = 40.0;
     settings.shape = QStringLiteral("circle");
+    settings.opticalMode = QStringLiteral("reflective");
+    settings.reflectAngleDeg = 35.0;
+    settings.reflectAzimuthDeg = 45.0;
     settings.refractiveIndex = 1.491;
     settings.wavelengthNm = 532.0;
     settings.materialName = QStringLiteral("N-BK7");
@@ -92,6 +95,9 @@ void DesignTest::forwardsSettingsAsSeparateArguments() {
     QCOMPARE(args.mid(args.indexOf(QStringLiteral("-mesh_width")), 2), QStringList({QStringLiteral("-mesh_width"), QStringLiteral("50")}));
     QCOMPARE(args.mid(args.indexOf(QStringLiteral("-mesh_height")), 2), QStringList({QStringLiteral("-mesh_height"), QStringLiteral("40")}));
     QCOMPARE(args.mid(args.indexOf(QStringLiteral("-shape")), 2), QStringList({QStringLiteral("-shape"), QStringLiteral("circle")}));
+    QCOMPARE(args.mid(args.indexOf(QStringLiteral("-mode")), 2), QStringList({QStringLiteral("-mode"), QStringLiteral("reflective")}));
+    QCOMPARE(args.mid(args.indexOf(QStringLiteral("-reflect_angle")), 2), QStringList({QStringLiteral("-reflect_angle"), QStringLiteral("35")}));
+    QCOMPARE(args.mid(args.indexOf(QStringLiteral("-reflect_azimuth")), 2), QStringList({QStringLiteral("-reflect_azimuth"), QStringLiteral("45")}));
     QCOMPARE(args.mid(args.indexOf(QStringLiteral("-ior")), 2), QStringList({QStringLiteral("-ior"), QStringLiteral("1.491")}));
     QCOMPARE(args.mid(args.indexOf(QStringLiteral("-wavelength")), 2), QStringList({QStringLiteral("-wavelength"), QStringLiteral("532")}));
     QCOMPARE(args.mid(args.indexOf(QStringLiteral("-material")), 2), QStringList({QStringLiteral("-material"), QStringLiteral("N-BK7")}));

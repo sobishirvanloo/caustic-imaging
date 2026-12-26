@@ -53,7 +53,11 @@ public:
     }
 
     void solve(Mesh &mesh, const std::vector<Eigen::Vector2d> &goals, double focal,
-               double thickness, double distance, double n, int iterations) const {
+               double thickness, double distance, double n, int iterations,
+               OpticalMode mode = OpticalMode::Refractive,
+               double reflectAngleDeg = 0.0, double reflectAzimuthDeg = 0.0) const {
+        const ReflectFrame frame = ReflectFrame::fromAngles(reflectAngleDeg, reflectAzimuthDeg);
+        const Eigen::Vector3d srcPos = distance * frame.s0;
         Eigen::VectorXd sag = Eigen::VectorXd::Zero(mesh.source_points.size());
         for (int pass = 0; pass < iterations; ++pass) {
             Eigen::VectorXd rhs = Eigen::VectorXd::Zero(sag.size()-1);
@@ -62,20 +66,35 @@ public:
                 const auto &face = faces[i];
                 const double z = (sag[tri[0]] + sag[tri[1]] + sag[tri[2]]) / 3.;
                 const auto &p = face.center;
-                const double rho = p.norm();
-                const double q = airSlope(rho, z, thickness, distance, n);
-                // a = n * incident unit direction INSIDE the glass. Tangential
-                // optical momentum is conserved at the plane entrance.
-                Eigen::Vector3d a(0,0,n);
-                if (rho > 0 && q > 0) {
-                    a.head<2>() = p * (q / (rho * std::hypot(1.,q)));
-                    a.z() = std::sqrt(n*n - a.head<2>().squaredNorm());
+                Eigen::Vector3d normal;
+                if (mode == OpticalMode::Reflective) {
+                    const Eigen::Vector3d pos(p.x(), p.y(), z);
+                    const Eigen::Vector3d s = (distance > 0.0)
+                        ? (srcPos - pos).normalized()
+                        : frame.s0;
+                    // Target point on the detector plane centered at f*d with basis (u, v).
+                    // goals[i] already contains (targetOffset + centered target coord).
+                    const Eigen::Vector3d target = focal * frame.d + goals[i].x() * frame.u + goals[i].y() * frame.v;
+                    const Eigen::Vector3d t = (target - pos).normalized();
+                    normal = s + t;
+                    if (!(normal.z() > 0 && normal.dot(t) > 0 && normal.dot(s) > 0))
+                        throw std::runtime_error("Unreachable reflection angle; increase screen distance or adjust reflection angle");
+                } else {
+                    const double rho = p.norm();
+                    const double q = airSlope(rho, z, thickness, distance, n);
+                    // a = n * incident unit direction INSIDE the glass. Tangential
+                    // optical momentum is conserved at the plane entrance.
+                    Eigen::Vector3d a(0,0,n);
+                    if (rho > 0 && q > 0) {
+                        a.head<2>() = p * (q / (rho * std::hypot(1.,q)));
+                        a.z() = std::sqrt(n*n - a.head<2>().squaredNorm());
+                    }
+                    Eigen::Vector3d t(goals[i].x()-p.x(), goals[i].y()-p.y(), focal-z);
+                    t.normalize();
+                    normal = a - t;
+                    if (!(normal.z() > 0 && normal.dot(t) > 0))
+                        throw std::runtime_error("Unreachable refraction angle; increase the screen/source distance or reduce the offset");
                 }
-                Eigen::Vector3d t(goals[i].x()-p.x(), goals[i].y()-p.y(), focal-z);
-                t.normalize();
-                const Eigen::Vector3d normal = a - t;
-                if (!(normal.z() > 0 && normal.dot(t) > 0))
-                    throw std::runtime_error("Unreachable refraction angle; increase the screen/source distance or reduce the offset");
                 const Eigen::Vector2d slope = -normal.head<2>() / normal.z();
                 for (int k = 0; k < 3; ++k)
                     if (tri[k]) rhs[tri[k]-1] += face.area * face.grad[k].dot(slope);

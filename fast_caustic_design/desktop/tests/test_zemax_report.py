@@ -185,6 +185,231 @@ class ZemaxAutomationTest(unittest.TestCase):
                 self.assertTrue((out / name).is_file(), name)
             self.assertEqual((here / 'latest_trace.txt').read_text(encoding='utf-8').strip(), str(out))
 
+    def test_build_reflective_mode_sets_mirror_and_tilts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            here = Path(tmp)
+            objects_dir = here / 'objects'
+            out = here / 'trace_mirror'
+            out.mkdir()
+            (here / 'caustic_lens.stl').write_bytes(b'stl-data')
+            target = np.full((4, 4), 128, dtype='uint8')
+            target[0, 0] = 255
+            Image.fromarray(target).save(here / 'target.png')
+
+            types = SimpleNamespace(
+                SourceEllipse='ELL', SourceRectangle='RECT',
+                SourcePoint='POINT', SourceFile='FILE',
+                CADPartSTL='STL', DetectorRectangle='DET'
+            )
+
+            class Row:
+                def __init__(self):
+                    self.Type = None
+                    self.Material = ''
+                    self.ObjectData = SimpleNamespace()
+                    self.MaterialCell = object()
+                    self.XPosition = self.YPosition = self.ZPosition = 0.0
+                    self.TiltAboutX = self.TiltAboutY = self.TiltAboutZ = 0.0
+                def GetObjectTypeSettings(self, kind):
+                    return SimpleNamespace(kind=kind, FileName1='')
+                def ChangeType(self, settings):
+                    self.Type = settings.kind
+
+            rows = []
+            class NCE:
+                @property
+                def NumberOfObjects(self): return len(rows)
+                def InsertNewObjectAt(self, idx): rows.insert(idx - 1, Row())
+                def GetObjectAt(self, idx): return rows[idx - 1]
+                def GetDetectorData(self, obj, pixel, data): return True, float(pixel)
+
+            class TraceTool:
+                Succeeded = True
+                ErrorMessage = ''
+                def ClearDetectors(self, _): pass
+                def RunAndWaitForCompletion(self): pass
+                def Close(self): pass
+
+            class FakeSys:
+                def __init__(self):
+                    self.TheApplication = SimpleNamespace(ObjectsDir=str(objects_dir))
+                    self.NCE = NCE()
+                    self.SystemData = SimpleNamespace(
+                        Units=SimpleNamespace(),
+                        Wavelengths=SimpleNamespace(
+                            NumberOfWavelengths=1,
+                            GetWavelength=lambda _: SimpleNamespace(Wavelength=0.532),
+                        ),
+                    )
+                    self.Tools = SimpleNamespace(OpenNSCRayTrace=lambda: TraceTool())
+                def make_nonsequential(self): return True
+                def new(self): pass
+                def update_status(self): pass
+                def save_as(self, path): Path(path).write_bytes(b'zmx')
+
+            zp = SimpleNamespace(
+                constants=SimpleNamespace(
+                    SystemData=SimpleNamespace(
+                        ZemaxSystemUnits=SimpleNamespace(Millimeters=0),
+                        ZemaxSourceUnits=SimpleNamespace(Watts=0),
+                    ),
+                    Editors=SimpleNamespace(NCE=SimpleNamespace(ObjectType=types)),
+                ),
+                solvers=SimpleNamespace(material_model=lambda *args: (_ for _ in ()).throw(AssertionError('mirror should not use MODEL glass'))),
+            )
+            cfg = {
+                'opticalMode': 'reflective',
+                'reflectAngleDeg': 30.0,
+                'reflectAzimuthDeg': 0.0,
+                'wavelengthNm': 532.0,
+                'analysisRays': 100,
+                'layoutRays': 10,
+                'weightedSource': False,
+                'sourceDistanceMm': 0.0,
+                'shape': 'circle',
+                'lensWidthMm': 50.0,
+                'lensHeightMm': 50.0,
+                'minThicknessMm': 5.0,
+                'sourceZMm': -15.0,
+                'refractiveIndex': 1.54,
+                'targetOffsetXMm': 0.0,
+                'targetOffsetYMm': 0.0,
+                'focalLengthMm': 100.0,
+                'targetWidthMm': 50.0,
+                'targetHeightMm': 50.0,
+                'detectorPixels': 4,
+                'materialName': 'MIRROR',
+            }
+            with patch.object(builder, 'HERE', here):
+                builder.build(FakeSys(), zp, cfg, out, open_results=False)
+
+            src, mirror, det = rows
+            self.assertEqual(src.Type, 'ELL')
+            self.assertEqual((src.TiltAboutX, src.TiltAboutY, src.TiltAboutZ), (180.0, -30.0, 0.0))
+            self.assertEqual(mirror.Material, 'MIRROR')
+            self.assertAlmostEqual(det.XPosition, 50.0, places=5)
+            self.assertAlmostEqual(det.YPosition, 0.0, places=5)
+            self.assertAlmostEqual(det.ZPosition, 86.60254, places=4)
+            self.assertAlmostEqual(det.TiltAboutX, 0.0, places=6)
+            self.assertAlmostEqual(det.TiltAboutY, 30.0, places=6)
+            self.assertAlmostEqual(det.TiltAboutZ, 0.0, places=6)
+
+    def test_build_reflective_weighted_source_uses_source_file_at_origin(self):
+        import struct
+        with tempfile.TemporaryDirectory() as tmp:
+            here = Path(tmp)
+            objects_dir = here / 'objects'
+            out = here / 'trace_mirror_src'
+            out.mkdir()
+            (here / 'caustic_lens.stl').write_bytes(b'stl-data')
+            header = bytearray(208)
+            struct.pack_into('<II', header, 0, 1010, 2)
+            struct.pack_into('<I', header, 34 * 4, 4)
+            rays = struct.pack('<7f7f', 0, 0, 50, 0.707, 0, -0.707, 0.5, 1, 1, 50, 0.707, 0, -0.707, 0.5)
+            (here / 'detector_source.DAT').write_bytes(bytes(header) + rays)
+            target = np.full((4, 4), 128, dtype='uint8')
+            target[0, 0] = 255
+            Image.fromarray(target).save(here / 'target.png')
+
+            types = SimpleNamespace(
+                SourceEllipse='ELL', SourceRectangle='RECT',
+                SourcePoint='POINT', SourceFile='FILE',
+                CADPartSTL='STL', DetectorRectangle='DET'
+            )
+
+            class Row:
+                def __init__(self):
+                    self.Type = None
+                    self.Material = ''
+                    self.ObjectData = SimpleNamespace()
+                    self.MaterialCell = object()
+                    self.XPosition = self.YPosition = self.ZPosition = 99.0
+                    self.TiltAboutX = self.TiltAboutY = self.TiltAboutZ = 99.0
+                def GetObjectTypeSettings(self, kind):
+                    return SimpleNamespace(kind=kind, FileName1='')
+                def ChangeType(self, settings):
+                    self.Type = settings.kind
+
+            rows = []
+            class NCE:
+                @property
+                def NumberOfObjects(self): return len(rows)
+                def InsertNewObjectAt(self, idx): rows.insert(idx - 1, Row())
+                def GetObjectAt(self, idx): return rows[idx - 1]
+                def GetDetectorData(self, obj, pixel, data): return True, float(pixel)
+
+            class TraceTool:
+                Succeeded = True
+                ErrorMessage = ''
+                def ClearDetectors(self, _): pass
+                def RunAndWaitForCompletion(self): pass
+                def Close(self): pass
+
+            class FakeSys:
+                def __init__(self):
+                    self.TheApplication = SimpleNamespace(ObjectsDir=str(objects_dir))
+                    self.NCE = NCE()
+                    self.SystemData = SimpleNamespace(
+                        Units=SimpleNamespace(),
+                        Wavelengths=SimpleNamespace(
+                            NumberOfWavelengths=1,
+                            GetWavelength=lambda _: SimpleNamespace(Wavelength=0.532),
+                        ),
+                    )
+                    self.Tools = SimpleNamespace(OpenNSCRayTrace=lambda: TraceTool())
+                def make_nonsequential(self): return True
+                def new(self): pass
+                def update_status(self): pass
+                def save_as(self, path): Path(path).write_bytes(b'zmx')
+
+            zp = SimpleNamespace(
+                constants=SimpleNamespace(
+                    SystemData=SimpleNamespace(
+                        ZemaxSystemUnits=SimpleNamespace(Millimeters=0),
+                        ZemaxSourceUnits=SimpleNamespace(Watts=0),
+                    ),
+                    Editors=SimpleNamespace(NCE=SimpleNamespace(ObjectType=types)),
+                ),
+                solvers=SimpleNamespace(material_model=lambda *args: (_ for _ in ()).throw(AssertionError('mirror should not use MODEL glass'))),
+            )
+            cfg = {
+                'opticalMode': 'reflective',
+                'reflectAngleDeg': 45.0,
+                'reflectAzimuthDeg': 90.0,
+                'wavelengthNm': 532.0,
+                'analysisRays': 2,
+                'layoutRays': 2,
+                'weightedSource': True,
+                'sourceDistanceMm': 0.0,
+                'shape': 'circle',
+                'lensWidthMm': 50.0,
+                'lensHeightMm': 50.0,
+                'minThicknessMm': 5.0,
+                'sourceZMm': 0.0,
+                'refractiveIndex': 1.54,
+                'targetOffsetXMm': 0.0,
+                'targetOffsetYMm': 0.0,
+                'focalLengthMm': 100.0,
+                'targetWidthMm': 50.0,
+                'targetHeightMm': 50.0,
+                'detectorPixels': 4,
+                'materialName': 'MIRROR',
+            }
+            with patch.object(builder, 'HERE', here):
+                builder.build(FakeSys(), zp, cfg, out, open_results=False)
+
+            src, mirror, det = rows
+            self.assertEqual(src.Type, 'FILE')
+            self.assertEqual((src.XPosition, src.YPosition, src.ZPosition), (0.0, 0.0, 0.0))
+            self.assertEqual((src.TiltAboutX, src.TiltAboutY, src.TiltAboutZ), (0.0, 0.0, 0.0))
+            self.assertEqual(mirror.Material, 'MIRROR')
+            self.assertAlmostEqual(det.XPosition, 0.0, places=5)
+            self.assertAlmostEqual(det.YPosition, 70.71068, places=4)
+            self.assertAlmostEqual(det.ZPosition, 70.71068, places=4)
+            self.assertAlmostEqual(det.TiltAboutX, -45.0, places=6)
+            self.assertAlmostEqual(det.TiltAboutY, 0.0, places=6)
+            self.assertAlmostEqual(det.TiltAboutZ, 0.0, places=6)
+
 
 if __name__ == '__main__':
     unittest.main()

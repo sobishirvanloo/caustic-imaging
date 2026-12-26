@@ -16,6 +16,7 @@ class QLineEdit;
 class QPushButton;
 class QSpinBox;
 class QSplitter;
+class QTabBar;
 class QTextEdit;
 class QVBoxLayout;
 
@@ -93,6 +94,11 @@ private:
     QDoubleSpinBox *trgHeight_ = nullptr;
     QDoubleSpinBox *trgOffX_ = nullptr;
     QDoubleSpinBox *trgOffY_ = nullptr;
+    QDoubleSpinBox *reflectAngle_ = nullptr;
+    QDoubleSpinBox *reflectAzimuth_ = nullptr;
+    QTabBar *modeTabs_ = nullptr;
+    QWidget *refractiveSection_ = nullptr;
+    QWidget *reflectiveSection_ = nullptr;
     QComboBox *shape_ = nullptr;
     QComboBox *material_ = nullptr;
     QDoubleSpinBox *contrast_ = nullptr;

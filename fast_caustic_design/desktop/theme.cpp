@@ -230,6 +230,20 @@ QLabel[role="preview"] {
     color: %TEXT_MUTED%;
 }
 
+/* ---------- tabs (MeshBench style) ---------- */
+QTabBar { background: transparent; border-bottom: 1px solid %BORDER%; }
+QTabBar::tab {
+    background: transparent;
+    color: %TEXT_MUTED%;
+    padding: 8px 14px;
+    margin-right: 4px;
+    border: none;
+    border-bottom: 3px solid transparent;
+    font-weight: bold;
+}
+QTabBar::tab:hover { color: %TEXT%; }
+QTabBar::tab:selected { color: %PRIMARY%; border-bottom: 3px solid %PRIMARY%; }
+
 /* ---------- buttons ---------- */
 QPushButton {
     background-color: %SURFACE_ALT%;

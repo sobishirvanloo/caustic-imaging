@@ -68,6 +68,9 @@ void output_usage()
   std::cout << "                         For circle shape, this is the Y axis (ellipse if != width)" << std::endl;
   std::cout << "  -shape <rect|circle>   Lens frame shape: 'rect' or 'circle' (default: 'rect')" << std::endl;
   std::cout << "  -ior <value>           Refractive index n of the lens material (default: 1.55)" << std::endl;
+  std::cout << "  -mode <type>           Optical mode: 'refractive' (lens) or 'reflective' (mirror)" << std::endl;
+  std::cout << "  -reflect_angle <deg>   Polar reflection angle from +Z for mirror mode (0-75, default: 30)" << std::endl;
+  std::cout << "  -reflect_azimuth <deg> Azimuth angle around +Z for mirror mode (default: 0 = +X)" << std::endl;
   std::cout << "  -material <name>       Optical material / Zemax catalog name (metadata)" << std::endl;
   std::cout << "  -wavelength <nm>       Design wavelength in nanometers (metadata)" << std::endl;
   std::cout << "  -src_dist <value>      Apparent source distance from z=0 (> thickness; 0 = collimated)" << std::endl;
@@ -173,6 +176,9 @@ struct CLIopts : CLI_OTSolverOptions
   std::string stl_output, detector;
   std::string zemax_dat;
   LensShape shape;
+  optics::OpticalMode mode;
+  double reflect_angle_deg;
+  double reflect_azimuth_deg;
 
   void set_default()
   {
@@ -201,6 +207,9 @@ struct CLIopts : CLI_OTSolverOptions
     outer_itr = 10;
     center_xy = false;
     shape = LensShape::Rect;
+    mode = optics::OpticalMode::Refractive;
+    reflect_angle_deg = 30.0;
+    reflect_azimuth_deg = 0.0;
 
     CLI_OTSolverOptions::set_default();
   }
@@ -297,16 +306,36 @@ struct CLIopts : CLI_OTSolverOptions
       }
     }
 
+    if(args.getCmdOption("-mode", value)) {
+      if (value[0] == "refractive" || value[0] == "lens") {
+        mode = optics::OpticalMode::Refractive;
+      } else if (value[0] == "reflective" || value[0] == "mirror") {
+        mode = optics::OpticalMode::Reflective;
+      } else {
+        std::cerr << "Invalid -mode value '" << value[0] << "'. Expected 'refractive' or 'reflective'." << std::endl;
+        return false;
+      }
+    }
+
+    if(args.getCmdOption("-reflect_angle", value))
+      reflect_angle_deg = std::atof(value[0].c_str());
+
+    if(args.getCmdOption("-reflect_azimuth", value))
+      reflect_azimuth_deg = std::atof(value[0].c_str());
+
     if (resolution < 2 || mesh_width <= 0.0 || mesh_height <= 0.0 || focal_l <= 0.0 || thickness <= 0.0) {
       std::cerr << "Invalid geometry parameters: resolution must be >= 2 and dimensions/focal_l/thickness must be > 0." << std::endl;
       return false;
     }
 
     for (double value : {mesh_width, mesh_height, thickness, focal_l, ior, src_dist, wavelength_nm,
-                         trg_width, trg_height, trg_off_x, trg_off_y, solver_opt.max_ratio, solver_opt.threshold}) {
+                         trg_width, trg_height, trg_off_x, trg_off_y, reflect_angle_deg, reflect_azimuth_deg,
+                         solver_opt.max_ratio, solver_opt.threshold}) {
       if (!std::isfinite(value)) throw std::invalid_argument("Non-finite optical parameter");
     }
-    if (src_dist > 0 && src_dist <= thickness)
+    if (reflect_angle_deg < 0.0 || reflect_angle_deg > 75.0)
+      throw std::invalid_argument("Reflection angle must be between 0 and 75 degrees");
+    if (mode == optics::OpticalMode::Refractive && src_dist > 0 && src_dist <= thickness)
       throw std::invalid_argument("Point source distance must exceed the entrance thickness");
     if (wavelength_nm <= 0 || solver_opt.max_ratio <= 1 || solver_opt.max_iter < 1 || solver_opt.threshold <= 0)
       throw std::invalid_argument("Invalid wavelength, contrast ratio or transport solver settings");
@@ -677,7 +706,8 @@ int main(int argc, char** argv) try
   const double r = opts.ior;
   const double aperture = std::min(opts.mesh_width, opts.mesh_height);
   const double fnum = (aperture > 0.0) ? (opts.focal_l / aperture) : 0.0;
-  std::cout << "OPTICS: shape=" << (opts.shape == LensShape::Circle ? "circle" : "rect")
+  std::cout << "OPTICS: mode=" << (opts.mode == optics::OpticalMode::Reflective ? "reflective" : "refractive")
+            << " shape=" << (opts.shape == LensShape::Circle ? "circle" : "rect")
             << " lens=" << opts.mesh_width << "x" << opts.mesh_height << " mm"
             << " thickness=" << opts.thickness << " mm"
             << " f=" << opts.focal_l << " mm"
@@ -687,12 +717,17 @@ int main(int argc, char** argv) try
             << " wl=" << opts.wavelength_nm << "nm"
             << " src_dist=" << opts.src_dist << " mm"
             << " target=" << opts.trg_width << "x" << opts.trg_height << " mm"
-            << " offset=(" << opts.trg_off_x << "," << opts.trg_off_y << ") mm"
-            << " outer_itr=" << opts.outer_itr << std::endl;
+            << " offset=(" << opts.trg_off_x << "," << opts.trg_off_y << ") mm";
+  if (opts.mode == optics::OpticalMode::Reflective) {
+    std::cout << " reflect_angle=" << opts.reflect_angle_deg << "deg"
+              << " reflect_azimuth=" << opts.reflect_azimuth_deg << "deg";
+  }
+  std::cout << " outer_itr=" << opts.outer_itr << std::endl;
 
   optics::FacetFit(mesh).solve(mesh, goals, opts.focal_l / solve_scale,
                               opts.thickness / solve_scale, opts.src_dist / solve_scale,
-                              r, opts.outer_itr);
+                              r, opts.outer_itr, opts.mode,
+                              opts.reflect_angle_deg, opts.reflect_azimuth_deg);
 
   // Scale solved unit-scale surface back to exact physical dimensions (mm).
   // Preserves every surface normal to full floating-point precision.
@@ -710,7 +745,9 @@ int main(int argc, char** argv) try
                              opts.focal_l, opts.ior, opts.src_dist,
                              opts.trg_width, opts.trg_height,
                              opts.trg_off_x, opts.trg_off_y,
-                             opts.material, opts.wavelength_nm);
+                             opts.material, opts.wavelength_nm,
+                             opts.mode == optics::OpticalMode::Reflective,
+                             opts.reflect_angle_deg, opts.reflect_azimuth_deg);
   std::cout << "\033[1;32m" << "Exported 3d model as " << final_output_path << " relative to this executable." << "\033[0m" << std::endl;
 
   if (!opts.stl_output.empty()) {
@@ -722,7 +759,8 @@ int main(int argc, char** argv) try
     if (density_trg.rows() > 2048) throw std::invalid_argument("Detector prediction supports at most 2048 pixels per side");
     optics::predict(opts.stl_output, opts.detector,
                     {opts.trg_width, opts.trg_height, opts.trg_off_x, opts.trg_off_y, opts.focal_l,
-                     opts.ior, opts.thickness, opts.src_dist}, opts.mesh_width, opts.mesh_height,
+                     opts.ior, opts.thickness, opts.src_dist, opts.mode,
+                     opts.reflect_angle_deg, opts.reflect_azimuth_deg}, opts.mesh_width, opts.mesh_height,
                     density_trg, density_src);
   }
   if (!opts.zemax_dat.empty()) {

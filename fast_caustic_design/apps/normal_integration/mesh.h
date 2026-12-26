@@ -77,7 +77,8 @@ class Mesh {
                                    double focal_l = 0.0, double ior = 1.55, double src_dist = 0.0,
                                    double trg_width = 0.0, double trg_height = 0.0,
                                    double trg_off_x = 0.0, double trg_off_y = 0.0,
-                                   const std::string& material = "", double wavelength_nm = 0.0);
+                                   const std::string& material = "", double wavelength_nm = 0.0,
+                                   bool reflective = false, double reflect_angle_deg = 0.0, double reflect_azimuth_deg = 0.0);
         void save_solid_stl_source(double thickness, const std::string& filename, bool center_xy = true);
         void save_zemax_grid_sag(const std::string& filename, double thickness, double focal_l,
                                  double ior, int unit_flag = 0);

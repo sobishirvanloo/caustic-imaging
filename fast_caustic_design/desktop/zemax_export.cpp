@@ -51,6 +51,7 @@ bool writeTextAtomic(const QString &dst, const QString &content, QString *error)
 }
 
 double launchZ(const DesignSettings &s) {
+    if (s.opticalMode == QStringLiteral("reflective")) return 0.0;
     return s.sourceDistance > 0 ? -(s.sourceDistance + s.thickness)/2 : -s.thickness-10;
 }
 
@@ -75,6 +76,9 @@ QString generateConfigJson(const ZemaxExportOptions &opt) {
     obj["weightedSource"] = opt.weightedSource;
     obj[QStringLiteral("units")] = QStringLiteral("mm");
     obj[QStringLiteral("shape")] = s.shape;
+    obj[QStringLiteral("opticalMode")] = s.opticalMode;
+    obj[QStringLiteral("reflectAngleDeg")] = s.reflectAngleDeg;
+    obj[QStringLiteral("reflectAzimuthDeg")] = s.reflectAzimuthDeg;
     obj[QStringLiteral("lensWidthMm")] = s.lensWidth;
     obj[QStringLiteral("lensHeightMm")] = s.lensHeight;
     obj[QStringLiteral("minThicknessMm")] = s.thickness;
@@ -121,7 +125,10 @@ bool exportZemaxProjectPackage(const QString &destinationDir,
     if (target.isNull() || target.width()!=target.height() || target.width()>2048)
         return fail("Missing or invalid prepared target.png. Rebuild the lens.");
     auto opt = options;
-    opt.weightedSource |= opt.settings.sourceDistance > 0 || run.exists("source.png");
+    const bool isReflective = (opt.settings.opticalMode == QStringLiteral("reflective"));
+    opt.weightedSource = isReflective
+        ? (opt.weightedSource || opt.settings.reflectAngleDeg > 0.0 || opt.settings.sourceDistance > 0.0 || run.exists("source.png"))
+        : (opt.weightedSource || opt.settings.sourceDistance > 0.0 || run.exists("source.png"));
     opt.detectorPixels = target.width();
     opt.analysisRays = qMax(250000, qMin(1000000, 32 * target.width() * target.width()));
     for (const auto &file : {opt.stlSourcePath, opt.objSourcePath, opt.datSourcePath})

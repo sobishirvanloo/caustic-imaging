@@ -27,8 +27,11 @@ public:
         out.write(reinterpret_cast<const char *>(header), sizeof(header));
     }
     void add(double x, double y, const Eigen::Vector3d &air, double power) {
+        addAt(x, y, 0.0, air, power);
+    }
+    void addAt(double x, double y, double z, const Eigen::Vector3d &dir, double power) {
         if (!out.is_open() || power == 0) return;
-        float data[7] = {float(x),float(y),0,float(air.x()),float(air.y()),float(air.z()),float(power)};
+        float data[7] = {float(x),float(y),float(z),float(dir.x()),float(dir.y()),float(dir.z()),float(power)};
         out.write(reinterpret_cast<const char *>(data), sizeof(data));
         ++count;
     }
@@ -44,6 +47,9 @@ public:
 struct Screen {
     double width, height, offsetX, offsetY, focal;
     double index, thickness, distance;
+    OpticalMode mode = OpticalMode::Refractive;
+    double reflectAngleDeg = 0.0;
+    double reflectAzimuthDeg = 0.0;
 };
 
 // Single-pass geometric flux through the exported STL height field. Sample
@@ -62,7 +68,14 @@ inline void predict(const std::string &path, const std::string &prefix, const Sc
     Eigen::MatrixXd flux = Eigen::MatrixXd::Zero(pixels,pixels);
     const int budget = std::clamp(128*pixels*pixels, 1000000, 8000000);
     const int samples = std::max(4, int(std::ceil(2.*budget/count)));
-    LaunchFile file(prefix+"_source.DAT", source.size() || s.distance > 0);
+    const bool reflectiveSourceFile = (s.mode == OpticalMode::Reflective) &&
+                                      (source.size() || s.distance > 0.0 || s.reflectAngleDeg > 0.0);
+    LaunchFile file(prefix+"_source.DAT",
+                    (s.mode == OpticalMode::Refractive && (source.size() || s.distance > 0)) || reflectiveSourceFile);
+    const ReflectFrame frame = ReflectFrame::fromAngles(s.reflectAngleDeg, s.reflectAzimuthDeg);
+    const Vector3d reflectSrcPos = s.distance * frame.s0;
+    const double reflectLaunchDist = std::max({20.0, s.thickness * 4.0, std::max(width, height) * 1.2});
+    const Vector3d detCenter = s.focal * frame.d;
     std::mt19937 gen(37411);
     std::uniform_real_distribution<double> uniform(0.,1.);
     double input = 0., tir = 0., loss = 0., uncoated = 0., peak = 0.;
@@ -95,6 +108,29 @@ inline void predict(const std::string &path, const std::string &prefix, const Sc
                 w *= source(x,y);
             }
             input += w;
+            if (s.mode == OpticalMode::Reflective) {
+                const Vector3d inc = (s.distance > 0.0)
+                    ? (p - reflectSrcPos).normalized()
+                    : -frame.s0;
+                const double dotIN = inc.dot(normal);
+                if (dotIN >= 0.0) { tir += w; continue; }
+                const Vector3d origin = (s.distance > 0.0)
+                    ? reflectSrcPos
+                    : (p - reflectLaunchDist * inc);
+                file.addAt(origin.x(), origin.y(), origin.z(), inc, w);
+                const Vector3d dir = inc - 2.0 * dotIN * normal;
+                const double denom = frame.d.dot(dir);
+                if (denom <= 1e-9) { loss += w; continue; }
+                const double tHit = frame.d.dot(detCenter - p) / denom;
+                if (tHit <= 0.0) { loss += w; continue; }
+                const Vector3d rel = (p + tHit * dir) - detCenter;
+                const double fx = 0.5 + (rel.dot(frame.u) - s.offsetX) / s.width;
+                const double fy = 0.5 - (rel.dot(frame.v) - s.offsetY) / s.height;
+                if (!(fx >= 0.0 && fx < 1.0 && fy >= 0.0 && fy < 1.0)) { loss += w; continue; }
+                flux(int(fx * pixels), int(fy * pixels)) += w;
+                uncoated += w;
+                continue;
+            }
             Vector3d air(0,0,1), glass(0,0,1);
             double lx = p.x(), ly = p.y();
             if (s.distance > 0) {
