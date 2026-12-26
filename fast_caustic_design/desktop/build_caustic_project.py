@@ -1,12 +1,16 @@
 """Standalone OpticStudio builder. No live document is edited."""
+import argparse
 import hashlib
+import html
 import json
 import math
+import os
 from pathlib import Path
 import shutil
 import struct
+import sys
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 HERE = Path(__file__).resolve().parent
 
@@ -54,20 +58,164 @@ def lens_index(nce, size):
     return actual
 
 
-def build(sys, zp, c, out):
-    sys.new()
-    if not sys.make_nonsequential():
+def _load_font(size):
+    for name in ('DejaVuSans.ttf', 'arial.ttf', 'segoeui.ttf'):
+        try:
+            return ImageFont.truetype(name, size)
+        except OSError:
+            continue
+    return ImageFont.load_default()
+
+
+def save_comparison_and_report(out, here, c, stats, target, actual_img, error_img):
+    """Create a side-by-side comparison PNG, HTML report, and latest_trace.txt."""
+    panels = [('Target (input)', target / max(float(target.max()), 1e-12))]
+    predicted_path = here / 'detector.png'
+    has_predicted = predicted_path.is_file()
+    if has_predicted:
+        pred = np.asarray(Image.open(predicted_path).convert('L'), dtype=float)
+        if pred.shape == target.shape:
+            panels.append(('Predicted (STL)', pred / max(float(pred.max()), 1e-12)))
+        else:
+            has_predicted = False
+    panels.append(('Zemax Detector', actual_img))
+    panels.append(('Error |Δ|', error_img))
+
+    # Build crisp dark-slate comparison strip matching the desktop UI theme
+    tile = 256
+    pad = 16
+    top = 56
+    bottom = 38
+    width = pad + len(panels) * (tile + pad)
+    height = top + tile + bottom
+    canvas = Image.new('RGB', (width, height), (19, 23, 29))  # #13171d
+    draw = ImageDraw.Draw(canvas)
+    title_font = _load_font(16)
+    label_font = _load_font(13)
+
+    corr_txt = f"{stats['correlation']:.4f}" if stats.get('correlation') is not None else 'N/A'
+    mat_txt = c.get('materialName', 'MODEL')
+    header = (f"Caustic Zemax Verification  |  {mat_txt}  |  "
+              f"n({stats['wavelengthNm']:.1f} nm) = {stats['index']:.5f}  |  "
+              f"f = {c.get('focalLengthMm', 0):.1f} mm")
+    draw.text((pad, 14), header, fill=(229, 234, 240), font=title_font)
+
+    for idx, (label, arr) in enumerate(panels):
+        x0 = pad + idx * (tile + pad)
+        y0 = top
+        u8 = np.clip(255.0 * arr, 0, 255).astype('uint8')
+        tile_img = Image.fromarray(u8, mode='L').resize((tile, tile), Image.Resampling.NEAREST).convert('RGB')
+        canvas.paste(tile_img, (x0, y0))
+        draw.rectangle([x0 - 1, y0 - 1, x0 + tile, y0 + tile], outline=(49, 60, 73), width=1)
+        draw.text((x0, y0 + tile + 10), label, fill=(155, 168, 182), font=label_font)
+
+    footer = (f"TV = {stats['totalVariation']:.4f}   |   Corr = {corr_txt}   |   "
+              f"Flux = {stats['receivedFlux']:.4f} W   |   Rays = {stats['analysisRays']:,}")
+    # Place footer neatly in upper-right if space allows, otherwise bottom-right
+    bbox = draw.textbbox((0, 0), footer, font=label_font)
+    fw = bbox[2] - bbox[0]
+    if fw + pad < width - 200:
+        draw.text((width - pad - fw, 36), footer, fill=(60, 196, 124), font=label_font)
+    else:
+        draw.text((pad, 36), footer, fill=(60, 196, 124), font=label_font)
+
+    comp_path = out / 'zemax_comparison.png'
+    canvas.save(comp_path)
+
+    # Copy target/predicted into out so the HTML report is 100% self-contained
+    Image.fromarray(np.clip(255.0 * (target / max(float(target.max()), 1e-12)), 0, 255).astype('uint8')).save(out / 'target_preview.png')
+    pred_card = ''
+    if has_predicted:
+        shutil.copy2(predicted_path, out / 'predicted_detector.png')
+        pred_card = '<div class="card"><h3>Predicted (STL)</h3><img src="predicted_detector.png" alt="Predicted"></div>'
+
+    mat_esc = html.escape(str(mat_txt))
+    shape_esc = html.escape(str(c.get('shape', 'rect')))
+    zmx_esc = html.escape(str(out / 'caustic_project.zmx'))
+    csv_esc = html.escape(str(out / 'zemax_detector.csv'))
+    report_html = f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Caustic Zemax Report</title>
+<style>
+  body {{ font-family: "Segoe UI", system-ui, sans-serif; background:#13171d; color:#e5eaf0; margin:0; padding:24px; }}
+  .wrap {{ max-width:1180px; margin:0 auto; }}
+  h1 {{ margin:0 0 6px; font-size:22px; }}
+  .sub {{ color:#9ba8b6; margin-bottom:18px; font-size:13px; }}
+  .stats {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(165px,1fr)); gap:10px; margin-bottom:18px; }}
+  .stat {{ background:#1b2129; border:1px solid #313c49; border-radius:10px; padding:12px 14px; }}
+  .stat .k {{ color:#9ba8b6; font-size:11px; text-transform:uppercase; letter-spacing:.6px; }}
+  .stat .v {{ font-size:18px; font-weight:700; margin-top:4px; color:#e5eaf0; }}
+  .grid {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; margin-bottom:18px; }}
+  .card {{ background:#1b2129; border:1px solid #313c49; border-radius:10px; padding:12px; text-align:center; }}
+  .card h3 {{ margin:0 0 10px; font-size:13px; color:#9ba8b6; }}
+  .card img {{ width:100%; height:auto; image-rendering:pixelated; border:1px solid #313c49; border-radius:6px; background:#0f1318; }}
+  .files {{ background:#1b2129; border:1px solid #313c49; border-radius:10px; padding:14px; font-size:13px; color:#cfd8e2; }}
+  code {{ background:#0f1318; padding:2px 6px; border-radius:4px; color:#4aaeea; }}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Caustic Zemax Verification Report</h1>
+  <div class="sub">{mat_esc} &middot; {shape_esc} {c.get('lensWidthMm', 0):.2f} &times; {c.get('lensHeightMm', 0):.2f} mm &middot; f = {c.get('focalLengthMm', 0):.2f} mm &middot; &lambda; = {stats['wavelengthNm']:.1f} nm</div>
+  <div class="stats">
+    <div class="stat"><div class="k">Total Variation</div><div class="v">{stats['totalVariation']:.4f}</div></div>
+    <div class="stat"><div class="k">Correlation</div><div class="v">{corr_txt}</div></div>
+    <div class="stat"><div class="k">Received Flux</div><div class="v">{stats['receivedFlux']:.4f} W</div></div>
+    <div class="stat"><div class="k">Index n(&lambda;)</div><div class="v">{stats['index']:.5f}</div></div>
+    <div class="stat"><div class="k">Analysis Rays</div><div class="v">{stats['analysisRays']:,}</div></div>
+  </div>
+  <div class="grid">
+    <div class="card"><h3>Target (input)</h3><img src="target_preview.png" alt="Target"></div>
+    {pred_card}
+    <div class="card"><h3>Zemax Detector</h3><img src="zemax_detector.png" alt="Zemax Detector"></div>
+    <div class="card"><h3>Error |&Delta;|</h3><img src="zemax_error.png" alt="Error"></div>
+  </div>
+  <div class="files">
+    <div><strong>Zemax Project:</strong> <code>{zmx_esc}</code></div>
+    <div style="margin-top:6px;"><strong>Detector CSV:</strong> <code>{csv_esc}</code></div>
+    <div style="margin-top:6px;"><strong>Comparison PNG:</strong> <code>{html.escape(str(comp_path))}</code></div>
+  </div>
+</div>
+</body>
+</html>
+"""
+    report_path = out / 'zemax_report.html'
+    report_path.write_text(report_html, encoding='utf-8')
+    (here / 'latest_trace.txt').write_text(str(out) + '\n', encoding='utf-8')
+    return comp_path, report_path
+
+
+def open_outputs(report_path, zmx_path, open_zmx=False):
+    if os.environ.get('CAUSTIC_NO_OPEN') == '1' or sys.platform != 'win32':
+        return
+    try:
+        os.startfile(str(report_path))
+    except OSError as exc:
+        print(f'Note: could not open report automatically: {exc}')
+    if open_zmx and zmx_path.is_file():
+        try:
+            os.startfile(str(zmx_path))
+        except OSError as exc:
+            print(f'Note: could not open OpticStudio project automatically: {exc}')
+
+
+def build(sys_obj, zp, c, out, open_results=False, open_zmx=False):
+    print('[1/5] Creating Non-Sequential OpticStudio system...')
+    sys_obj.new()
+    if not sys_obj.make_nonsequential():
         raise RuntimeError('Cannot create a new non-sequential system')
-    units = sys.SystemData.Units
+    units = sys_obj.SystemData.Units
     units.LensUnits = zp.constants.SystemData.ZemaxSystemUnits.Millimeters
     units.SourceUnits = zp.constants.SystemData.ZemaxSourceUnits.Watts
-    waves = sys.SystemData.Wavelengths
+    waves = sys_obj.SystemData.Wavelengths
     if waves.NumberOfWavelengths != 1:
         raise RuntimeError('A single wavelength is required')
     waves.GetWavelength(1).Wavelength = c['wavelengthNm']/1000
-    objects = Path(sys.TheApplication.ObjectsDir)
+    objects = Path(sys_obj.TheApplication.ObjectsDir)
     cad = install(HERE/'caustic_lens.stl', objects/'CAD Files')
-    nce = sys.NCE
+    nce = sys_obj.NCE
     types = zp.constants.Editors.NCE.ObjectType
     while nce.NumberOfObjects < 3:
         before = nce.NumberOfObjects
@@ -87,6 +235,7 @@ def build(sys, zp, c, out):
             raise RuntimeError(f'Cannot set object {i}: {kind}')
         return row, row.ObjectData
 
+    print('[2/5] Configuring source, refractive STL lens, and detector...')
     rays = c['analysisRays']
     if c['weightedSource']:
         path = HERE/'detector_source.DAT'
@@ -121,7 +270,7 @@ def build(sys, zp, c, out):
     nd = desired
     for _ in range(8):
         zp.solvers.material_model(lens.MaterialCell, nd, 50.0, 0.0)
-        sys.update_status()
+        sys_obj.update_status()
         actual = lens_index(nce, waves.NumberOfWavelengths)
         if abs(actual - desired) < 1e-6:
             break
@@ -139,8 +288,11 @@ def build(sys, zp, c, out):
     screen.NumberYPixels = n
     screen.Smoothing = 0
     screen.FrontOnly = 0
-    sys.save_as(str(out/'caustic_project.zmx'))
-    trace = sys.Tools.OpenNSCRayTrace()
+    zmx_path = out/'caustic_project.zmx'
+    sys_obj.save_as(str(zmx_path))
+
+    print(f'[3/5] Running Non-Sequential ray trace ({rays:,} rays)...')
+    trace = sys_obj.Tools.OpenNSCRayTrace()
     try:
         trace.ClearDetectors(0)
         trace.SplitNSCRays = False
@@ -152,6 +304,10 @@ def build(sys, zp, c, out):
             raise RuntimeError(trace.ErrorMessage)
     finally:
         trace.Close()
+    # Save again after tracing so detector results are saved alongside caustic_project.zmx.
+    sys_obj.save_as(str(zmx_path))
+
+    print('[4/5] Reading detector data and computing verification metrics...')
     flux = np.empty((n,n))
     for i in range(n*n):
         ok, value = nce.GetDetectorData(3, i+1, 0)
@@ -166,18 +322,28 @@ def build(sys, zp, c, out):
     stats.update(index=actual, analysisRays=rays, wavelengthNm=c['wavelengthNm'])
     result = json.dumps(stats, indent=2, allow_nan=False)
     (out/'zemax_metrics.json').write_text(result, encoding='utf-8')
+    _, report_path = save_comparison_and_report(out, HERE, c, stats, target, image, error)
+    print('[5/5] Done! Report saved to:', report_path)
     print(result)
+    if open_results:
+        open_outputs(report_path, zmx_path, open_zmx=open_zmx)
 
 
 if __name__ == '__main__':
     import zospy as zp
     from tempfile import mkdtemp
+    parser = argparse.ArgumentParser(description='Build, trace, and report a Zemax caustic lens project.')
+    parser.add_argument('--no-open', action='store_true', help='Do not auto-open the report or OpticStudio project.')
+    parser.add_argument('--open-zmx', action='store_true', help='Also open caustic_project.zmx in OpticStudio when finished.')
+    args = parser.parse_args()
     config = json.loads((HERE/'caustic_project_config.json').read_text(encoding='utf-8'))
     output = Path(mkdtemp(prefix='trace_', dir=HERE))
-    print(output)
+    print('Output folder:', output)
     zos = zp.ZOS()
     system = zos.connect(mode='standalone')
     try:
-        build(system, zp, config, output)
+        build(system, zp, config, output,
+              open_results=not args.no_open,
+              open_zmx=args.open_zmx)
     finally:
         zos.disconnect()

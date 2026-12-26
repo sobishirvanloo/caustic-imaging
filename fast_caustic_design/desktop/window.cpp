@@ -1011,7 +1011,32 @@ void MainWindow::exportZemaxProject() {
         QMessageBox::warning(this, QStringLiteral("Zemax export error"), err);
         return;
     }
-    status_->setText(QStringLiteral("Zemax inputs exported. Double-click RunCaustic.cmd on Windows."));
+#ifdef Q_OS_WIN
+    const auto answer = QMessageBox::question(
+        this,
+        QStringLiteral("Run Zemax Automatically"),
+        QStringLiteral("Zemax project exported.\n\nRun OpticStudio automatically now to build, ray-trace, and open the caustic report and .zmx project?"),
+        QMessageBox::Yes | QMessageBox::No,
+        QMessageBox::Yes);
+    if (answer == QMessageBox::Yes) {
+        const QString launcher = QDir::toNativeSeparators(QDir(folder).filePath(QStringLiteral("RunCaustic.cmd")));
+        const bool started = QProcess::startDetached(
+            QStringLiteral("cmd.exe"),
+            {QStringLiteral("/d"), QStringLiteral("/v:off"), QStringLiteral("/c"), launcher},
+            folder);
+        if (started) {
+            status_->setText(QStringLiteral("Zemax automation started. The report and .zmx project will open automatically when finished."));
+            status_->setStyleSheet(QStringLiteral("color:%1; font-weight:bold;").arg(statusColor(themeMode_, QStringLiteral("success"))));
+            resultPath_->setText(QStringLiteral("Zemax project: ") + QDir::toNativeSeparators(folder));
+            return;
+        }
+        status_->setText(QStringLiteral("Exported, but could not launch RunCaustic.cmd automatically. Double-click it in the export folder."));
+        status_->setStyleSheet(QStringLiteral("color:%1; font-weight:bold;").arg(statusColor(themeMode_, QStringLiteral("warning"))));
+        resultPath_->setText(QStringLiteral("Zemax project: ") + QDir::toNativeSeparators(folder));
+        return;
+    }
+#endif
+    status_->setText(QStringLiteral("Zemax project exported. Double-click RunCaustic.cmd on Windows to build, trace, and view results automatically."));
     status_->setStyleSheet(QStringLiteral("color:%1; font-weight:bold;").arg(statusColor(themeMode_, QStringLiteral("success"))));
     resultPath_->setText(QStringLiteral("Zemax project: ") + QDir::toNativeSeparators(folder));
 }

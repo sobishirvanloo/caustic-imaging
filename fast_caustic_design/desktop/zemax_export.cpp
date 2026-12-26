@@ -142,18 +142,28 @@ bool exportZemaxProjectPackage(const QString &destinationDir,
         if (!copyFileAtomic(run.filePath(name),dir.filePath(name),error)) return false;
     Q_INIT_RESOURCE(zemax_builder);
     const QString help = QStringLiteral(
-        "Windows: licensed OpticStudio with ZOS-API and 64-bit Python 3.10-3.14 on PATH.\n"
-        "Double-click RunCaustic.cmd in the complete export. First run installs dependencies locally.\n"
-        "No manual NSC setup. For ZPL, put the entire export directly in the configured Macros folder\n"
-        "without mixing projects. ZPL only requests launch; check the console for success.\n"
-        "The standalone builder installs uniquely named copies in the Zemax Objects folders.\n"
-        "It uses a monochromatic model glass matched at the design wavelength, not a dispersion fit.\n"
-        "Check trace_*/zemax_metrics.json, zemax_detector.csv and zemax_error.png.\n"
-        "Open caustic_project.zmx and retrace with detectors cleared. Inspect detector 3, linear, no smoothing.\n"
-        "target.png is the prepared grayscale input. detector.* is a direct STL prediction only.\n"
-        "TV = half the absolute difference sum after normalizing both images to unit power.\n"
-        "No diffraction, scattering, polarization, ghosts or fabrication errors are modeled in the prediction.\n"
-        "Do not use Grid Sag as a second lens. Source File DAT contains launch rays, not surface data.\n");
+        "Automatic Zemax OpticStudio workflow (Windows):\n"
+        "  1. Choose 'Yes' when Caustic Lens Designer offers to run Zemax after export,\n"
+        "     OR double-click RunCaustic.cmd in this folder.\n"
+        "  2. First run automatically finds 64-bit Python 3.10-3.14 and installs zospy, numpy, and Pillow locally.\n"
+        "  3. build_caustic_project.py automatically:\n"
+        "       - installs uniquely named STL/source copies into Zemax Objects folders,\n"
+        "       - creates a clean Non-Sequential system (mm, design wavelength, exact n(lambda)),\n"
+        "       - runs the full Non-Sequential ray trace and saves caustic_project.zmx WITH detector data,\n"
+        "       - creates zemax_comparison.png, zemax_report.html, zemax_detector.csv, and latest_trace.txt,\n"
+        "       - opens the HTML verification report and caustic_project.zmx automatically.\n"
+        "Set CAUSTIC_NO_OPEN=1 to skip auto-opening windows (useful for batch scripts).\n\n"
+        "Alternative (from inside OpticStudio):\n"
+        "  Put the entire export directly in the configured Zemax Macros folder and run build_caustic_project.ZPL.\n"
+        "  ZPL only requests launch; check the console and zemax_report.html for results.\n\n"
+        "Notes:\n"
+        "  Requires licensed OpticStudio with ZOS-API and 64-bit Python 3.10-3.14.\n"
+        "  Uses a monochromatic model glass matched at the design wavelength, not a dispersion fit.\n"
+        "  Open caustic_project.zmx and inspect detector 3 (linear, no smoothing).\n"
+        "  target.png is the prepared grayscale input. detector.* is a direct STL prediction only.\n"
+        "  TV = half the absolute difference sum after normalizing both images to unit power.\n"
+        "  No diffraction, scattering, polarization, ghosts or fabrication errors are modeled in the prediction.\n"
+        "  Do not use Grid Sag as a second lens. Source File DAT contains launch rays, not surface data.\n");
     return copyFileAtomic(opt.stlSourcePath,dir.filePath("caustic_lens.stl"),error)
         && copyFileAtomic(opt.objSourcePath,dir.filePath("caustic_lens.obj"),error)
         && copyFileAtomic(opt.datSourcePath,dir.filePath("caustic_lens_grid_sag.dat"),error)
