@@ -73,8 +73,6 @@ def make_bundle(gui: Path, solver: Path, output: Path) -> None:
     # supported distro still determines the minimum glibc version.
     bundled = {name: path for name, path in needed.items()
                if not name.startswith(CORE_SYSTEM_LIBS)}
-    if not any(name.startswith("libceres.so") for name in bundled):
-        raise RuntimeError("Solver is not dynamically linked to Ceres; check the build")
     output.mkdir(parents=True)
     try:
         for folder in ("bin", "lib", "licenses"):

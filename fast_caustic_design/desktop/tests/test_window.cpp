@@ -61,6 +61,7 @@ void WindowTest::runsSolverAndSavesObj() {
     window.findChild<QPushButton *>("runButton")->click();
     QTRY_COMPARE_WITH_TIMEOUT(window.findChild<QLabel *>("runStatus")->text(), QStringLiteral("Model is ready"), 10000);
     QVERIFY(window.findChild<QTextEdit *>("solverLog")->toPlainText().contains(QStringLiteral("solver started")));
+    QVERIFY(!window.findChild<QPushButton *>("exportZemaxButton")->isEnabled());
     const QString out = dir.filePath("saved.obj");
     QVERIFY(window.saveModel(out));
     QFile saved(out);
@@ -120,6 +121,11 @@ void WindowTest::runsRealSolverWithDefaultsWhenAvailable() {
     run->click();
     QTRY_VERIFY_WITH_TIMEOUT(run->isEnabled(), 60000);
     QCOMPARE(window.findChild<QLabel *>("runStatus")->text(), QStringLiteral("Model is ready"));
+    QVERIFY(window.findChild<QPushButton *>("exportZemaxButton")->isEnabled());
+    QVERIFY(window.findChild<QTextEdit *>("solverLog")->toPlainText().contains("DETECTOR:"));
+    auto *preview = window.findChild<QComboBox *>("previewMode");
+    QVERIFY(preview && preview->isEnabled());
+    QCOMPARE(preview->currentIndex(), 1);
 }
 
 void WindowTest::reportsSolverErrorAndLogPath() {

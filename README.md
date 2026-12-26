@@ -4,6 +4,8 @@ This repository contains the native Qt desktop GUI and C++ caustic solver in
 `fast_caustic_design/`, plus optical design notes and PDF reports in
 `report_build/`.
 
+راهنمای مقایسهٔ دتکتور و خروجی Zemax در [راهنمای دسکتاپ](fast_caustic_design/README_DESKTOP.md) است.
+
 ## ساختار مخزن
 
 - `fast_caustic_design/`: هستهٔ حل‌گر C++ (`otlib/`، `apps/`) و رابط گرافیکی دسکتاپ بومی Qt 6 (`desktop/`)
@@ -27,13 +29,13 @@ cd caustic-imaging/fast_caustic_design
 ### ۲. نصب پیش‌نیازهای ساخت
 
 ```bash
-sudo apt-get install cmake g++ libceres-dev libeigen3-dev libpng-dev libjpeg-dev libsuitesparse-dev qt6-base-dev libgl-dev
+sudo apt-get install cmake g++ libeigen3-dev libpng-dev libjpeg-dev libsuitesparse-dev qt6-base-dev libgl-dev
 ```
 
 ### ۳. تنظیم و ساخت حل‌گر (`caustic_design`)
 
 ```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS=-I/usr/include/eigen3 -DCMAKE_DISABLE_FIND_PACKAGE_Cholmod=TRUE
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_DISABLE_FIND_PACKAGE_Cholmod=TRUE
 cmake --build build -j2
 ```
 
@@ -94,7 +96,7 @@ cd C:\
 git clone https://github.com/microsoft/vcpkg.git
 cd vcpkg
 .\bootstrap-vcpkg.bat
-.\vcpkg.exe install ceres[core] --triplet x64-windows-static
+.\vcpkg.exe install eigen3 --triplet x64-windows-static
 .\vcpkg.exe install libpng --triplet x64-windows-static
 ```
 
@@ -143,7 +145,7 @@ cmake --build build-desktop --config Release
 .\desktop\package_windows.ps1
 ```
 
-اگر حل‌گر را به‌صورت داینامیک (`x64-windows`) ساخته‌اید و DLLهای وابسته (مثل Ceres) در `PATH` نیستند، مسیر آن‌ها را با `-DependencyDirs` بدهید:
+اگر حل‌گر را به‌صورت داینامیک (`x64-windows`) ساخته‌اید و DLLهای وابسته (مثل libpng) در `PATH` نیستند، مسیر آن‌ها را با `-DependencyDirs` بدهید:
 
 ```powershell
 .\desktop\package_windows.ps1 -DependencyDirs @('C:\vcpkg\installed\x64-windows\bin')

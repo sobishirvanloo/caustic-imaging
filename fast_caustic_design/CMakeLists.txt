@@ -65,7 +65,12 @@ else()
   message(WARNING "Chomod not found, solving will be significantly slower than expected.")
 endif()
 
-find_package(Ceres REQUIRED)
+# Height-only integration uses Eigen. Keep the original Ceres sources in
+# the tree for reference; do not require their runtime on client machines.
+if(NOT EXISTS "${PROJECT_SOURCE_DIR}/extern/eigen/Eigen/Core")
+    find_package(Eigen3 3.3 REQUIRED NO_MODULE)
+    link_libraries(Eigen3::Eigen)
+endif()
 
 ## FILES ##########################################################################
 set(SURFACE_MESH_SRC_FILES
@@ -120,7 +125,6 @@ set(OTAPPUTILS_SRC_FILES
     apps/common/inputparser.cpp
     apps/common/analytical_functions.cpp
     apps/common/generic_tasks.cpp
-    apps/normal_integration/normal_integration.cpp
     apps/normal_integration/mesh.cpp
 )
 
@@ -130,9 +134,10 @@ set(OTAPPUTILS_HEADER_FILES
     apps/common/analytical_functions.h
     apps/common/generic_tasks.h
     apps/common/otsolver_options.h
-    apps/normal_integration/normal_integration.h
+    apps/normal_integration/entrance.h
+    apps/normal_integration/facet_fit.h
+    apps/normal_integration/detector.h
     apps/normal_integration/mesh.h
-    apps/normal_integration/costFunctor.h
 )
 
 add_library(otapputils ${OTAPPUTILS_SRC_FILES})
@@ -145,7 +150,6 @@ target_link_libraries(caustic_design PRIVATE PNG::PNG)
 
 target_link_libraries(otapputils
     PRIVATE
-        Ceres::ceres
         PNG::PNG
         # JPEG::JPEG
 )
@@ -155,5 +159,11 @@ target_link_libraries(caustic_design
         otapputils
         otlib
         ${ALLLIBS}
-        Ceres::ceres
 )
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(transport_check tests/transport_check.cpp)
+    target_link_libraries(transport_check PRIVATE otlib ${ALLLIBS})
+    add_test(NAME transport_boundary COMMAND transport_check)
+endif()

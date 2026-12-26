@@ -18,7 +18,7 @@ class LinuxBundleTests(unittest.TestCase):
         self.assertIn("GET_RUNTIME_DEPENDENCIES", cmake)
         self.assertIn("UNRESOLVED_DEPENDENCIES_VAR", cmake)
 
-    def test_bundle_contains_solver_qt_and_ceres_and_launches(self):
+    def test_bundle_contains_solver_qt_and_runtime_and_launches(self):
         gui = ROOT / "build-desktop" / "caustic_desktop"
         solver = ROOT / "build" / "caustic_design"
         if not gui.is_file() or not solver.is_file():
@@ -31,7 +31,7 @@ class LinuxBundleTests(unittest.TestCase):
                 capture_output=True, text=True, timeout=120,
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertTrue((bundle / "lib" / "libceres.so.2").is_file())
+            self.assertTrue(any((bundle / "lib").glob("libpng*.so*")))
             self.assertTrue((bundle / "lib" / "libQt6Core.so.6").is_file())
             self.assertTrue((bundle / "plugins" / "platforms" / "libqxcb.so").is_file())
             self.assertTrue((bundle / "bin" / "samples" / "ring.png").is_file())
@@ -47,7 +47,7 @@ class LinuxBundleTests(unittest.TestCase):
                                     env=env, capture_output=True, text=True, timeout=20)
             self.assertEqual(linked.returncode, 0, linked.stdout + linked.stderr)
             self.assertNotIn("not found", linked.stdout)
-            self.assertIn(str(bundle / "lib" / "libceres.so.2"), linked.stdout)
+            self.assertIn(str(bundle / "lib" / "libpng"), linked.stdout)
             solver_help = subprocess.run([str(bundle / "bin" / "caustic_design"), "-h"],
                                          env=env, capture_output=True, text=True, timeout=20)
             self.assertEqual(solver_help.returncode, 0, solver_help.stdout + solver_help.stderr)

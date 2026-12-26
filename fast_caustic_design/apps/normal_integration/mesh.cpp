@@ -75,10 +75,9 @@ void save_solid_obj(std::vector<std::vector<double>> &front_points, std::vector<
     }
 
     std::ofstream file(filename);
-    if (!file.is_open()) {
-        std::cerr << "Error opening file: " << filename << std::endl;
-        return;
-    }
+    file.exceptions(std::ios::failbit | std::ios::badbit);
+    file << std::setprecision(15);
+
 
     // Snap front surface so its lowest OBJ point (max solver z) sits at z = 0.
     // The flat back sits strictly at z = -thickness so minimum thickness is
@@ -145,7 +144,7 @@ void save_solid_obj(std::vector<std::vector<double>> &front_points, std::vector<
         //file << "f " << top_idx + 1 << " " << next_top_idx + 1 << " " << next_bottom_idx + 1 << "\n";
     }
 
-    //std::cout << "Exported model \"" << filename << "\"" << std::endl;
+    file.close();
 }
 
 void Mesh::generate_poked_mesh(int nx, int ny, double width, double height, std::vector<std::vector<unsigned int>> &triangles, std::vector<std::vector<double>> &points) {
@@ -660,10 +659,8 @@ void Mesh::save_solid_stl_source(double thickness, const std::string& filename, 
         return;
     }
     std::ofstream out(filename, std::ios::binary);
-    if (!out.is_open()) {
-        std::cerr << "Error opening file: " << filename << std::endl;
-        return;
-    }
+    out.exceptions(std::ios::failbit | std::ios::badbit);
+
 
     double max_z = source_points[0][2];
     for (size_t i = 1; i < num_points; ++i) {
@@ -702,6 +699,7 @@ void Mesh::save_solid_stl_source(double thickness, const std::string& filename, 
         write_stl_triangle(out, front[t0], back[t0], back[t1]);
         write_stl_triangle(out, front[t0], back[t1], front[t1]);
     }
+    out.close();
 }
 
 void Mesh::save_zemax_grid_sag(const std::string& filename, double thickness, double focal_l,
@@ -714,10 +712,8 @@ void Mesh::save_zemax_grid_sag(const std::string& filename, double thickness, do
         return;
     }
     std::ofstream out(filename);
-    if (!out.is_open()) {
-        std::cerr << "Error opening file: " << filename << std::endl;
-        return;
-    }
+    out.exceptions(std::ios::failbit | std::ios::badbit);
+
 
     const int nx = res_x;
     const int ny = res_y;
@@ -828,6 +824,7 @@ void Mesh::save_zemax_grid_sag(const std::string& filename, double thickness, do
             out << z << " " << dzdx << " " << dzdy << " " << d2zdxdy << " 0\n";
         }
     }
+    out.close();
 }
 
 bool Mesh::is_border(int vertex_id) {

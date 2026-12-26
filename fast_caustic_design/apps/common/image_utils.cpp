@@ -33,17 +33,18 @@ void load_image(const char* filename, MatrixXd &data)
   int h = img.height();
   int w = img.width();
 
-  data.resize(h, w);
-
-  for(int j=0; j<w; ++j)
-    for(int i=0; i<h; ++i)
-      if(img.depth()==1)
-        data(i,j) = img(i,j,0,0)/255.f;
-      else
-        data(i,j) = (img(i,j,0,0)*11.0 + img(i,j,0,1) * 16.0 + img(i,j,0,2)*5.0)/(32.*255.);
-  double maxval = data.maxCoeff();
-  if(maxval>1)
-    data /= maxval;
+  // Same (x,y) storage as save_image. CImg depth is Z, not the channel count.
+  data.resize(w, h);
+  const int channels = img.spectrum();
+  const double range = img.max() > 255. ? 65535. : 255.;
+  for (int y = 0; y < h; ++y) {
+    for (int x = 0; x < w; ++x) {
+      const double gray = channels < 3 ? img(x,y) :
+          0.2126 * img(x,y,0,0) + 0.7152 * img(x,y,0,1) + 0.0722 * img(x,y,0,2);
+      const double alpha = (channels == 2 || channels == 4) ? img(x,y,0,channels-1) / range : 1.;
+      data(x,y) = std::round(alpha * gray + (1. - alpha) * range) / range;
+    }
+  }
 }
 
 void save_image(const char* filename, Ref<const MatrixXd> data)

@@ -9,7 +9,7 @@ class DesignTest : public QObject {
     Q_OBJECT
 private slots:
     void convertsSquareImageToSmallGrayscalePng();
-    void rejectsNonSquareAndFlatImages();
+    void rejectsNonSquareAndZeroPowerImages();
     void treatsTransparentPixelsAsWhiteBackground();
     void forwardsSettingsAsSeparateArguments();
     void computesDispersionForBuiltinMaterials();
@@ -33,7 +33,7 @@ void DesignTest::convertsSquareImageToSmallGrayscalePng() {
     QCOMPARE(prepared.pixelColor(2, 3).green(), prepared.pixelColor(2, 3).blue());
 }
 
-void DesignTest::rejectsNonSquareAndFlatImages() {
+void DesignTest::rejectsNonSquareAndZeroPowerImages() {
     QTemporaryDir dir;
     QImage rectangle(16, 8, QImage::Format_RGB32);
     rectangle.fill(Qt::black);
@@ -44,8 +44,11 @@ void DesignTest::rejectsNonSquareAndFlatImages() {
     QImage flat(16, 16, QImage::Format_RGB32);
     flat.fill(Qt::white);
     QVERIFY(flat.save(dir.filePath("flat.png")));
-    QVERIFY(!prepareImage(dir.filePath("flat.png"), 8, dir.filePath("output.png"), &error));
-    QVERIFY(error.contains(QStringLiteral("uniform")));
+    QVERIFY(prepareImage(dir.filePath("flat.png"), 8, dir.filePath("output.png"), &error));
+    flat.fill(Qt::black);
+    QVERIFY(flat.save(dir.filePath("black.png")));
+    QVERIFY(!prepareImage(dir.filePath("black.png"), 8, dir.filePath("output.png"), &error));
+    QVERIFY(error.contains(QStringLiteral("power")));
 }
 
 void DesignTest::treatsTransparentPixelsAsWhiteBackground() {
@@ -186,6 +189,9 @@ void DesignTest::exportsCompleteZemaxProjectPackage() {
     opts.settings.targetHeight = 60.0;
     opts.abbeNumber = 45.0;
     opts.materialCatalog = QStringLiteral("3D_PRINT");
+    QImage target(32, 32, QImage::Format_Grayscale8);
+    target.fill(90);
+    QVERIFY(target.save(dir.filePath("target.png")));
     opts.objSourcePath = obj;
     opts.stlSourcePath = stl;
     opts.datSourcePath = dat;
@@ -201,6 +207,7 @@ void DesignTest::exportsCompleteZemaxProjectPackage() {
                                 QStringLiteral("README_ZEMAX.txt")}) {
         QVERIFY2(QFileInfo::exists(QDir(outDir).filePath(name)), qPrintable(name));
     }
+    QVERIFY(QFileInfo::exists(QDir(outDir).filePath("target.png")));
     QFile zpl(QDir(outDir).filePath("build_caustic_project.ZPL"));
     QVERIFY(zpl.open(QIODevice::ReadOnly));
     const QByteArray zplText = zpl.readAll();
@@ -210,9 +217,15 @@ void DesignTest::exportsCompleteZemaxProjectPackage() {
     QVERIFY(zplText.contains("num_obj = NOBJ(1)"));
     QVERIFY(zplText.contains("NSC_SRCE"));
     QVERIFY(zplText.contains("NSC_STLO"));
-    QVERIFY(zplText.contains("SETNSCPROPERTY 1, 2, 1, 0, \"caustic_lens.stl\""));
+    QVERIFY(!zplText.contains("SETNSCPROPERTY 1, 2, 1, 0,"));
+    QVERIFY(zplText.contains("NPRO(1, 2, 200, 1)"));
     QVERIFY(zplText.contains("NSC_DETE"));
-    QVERIFY(zplText.contains("NSTR 1, 0, 1, 0, 0, 1, 0"));
+    QVERIFY(zplText.contains("SETNSCPARAMETER 1, 3, 3, 32"));
+    QVERIFY(zplText.contains("SYSP 30, 0"));
+    QVERIFY(zplText.contains("SETNSCPOSITION 1, 3, 3, 100"));
+    QVERIFY(zplText.contains("SETNSCPARAMETER 1, 2, 2, 1"));
+    QVERIFY(!zplText.contains(", 4, 180"));
+    QVERIFY(zplText.contains("NSTR 1, 0, 0, 0, 0, 0,"));
 }
 QTEST_MAIN(DesignTest)
 #include "test_design.moc"

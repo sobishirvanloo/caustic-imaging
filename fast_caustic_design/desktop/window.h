@@ -97,6 +97,7 @@ private:
     QComboBox *material_ = nullptr;
     QDoubleSpinBox *contrast_ = nullptr;
     QComboBox *imageSize_ = nullptr;
+    QComboBox *previewMode_ = nullptr;
 
     QPushButton *run_ = nullptr;
     QPushButton *cancel_ = nullptr;

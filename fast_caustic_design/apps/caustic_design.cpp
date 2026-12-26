@@ -25,7 +25,10 @@
 #include "utils/rasterizer.h"
 
 
-#include "normal_integration/normal_integration.h"
+#include "normal_integration/facet_fit.h"
+#include "normal_integration/detector.h"
+#include <stdexcept>
+#include <clocale>
 #include "normal_integration/mesh.h"
 
 using namespace Eigen;
@@ -67,7 +70,7 @@ void output_usage()
   std::cout << "  -ior <value>           Refractive index n of the lens material (default: 1.55)" << std::endl;
   std::cout << "  -material <name>       Optical material / Zemax catalog name (metadata)" << std::endl;
   std::cout << "  -wavelength <nm>       Design wavelength in nanometers (metadata)" << std::endl;
-  std::cout << "  -src_dist <value>      Point light source distance (default: 0 = collimated/infinite)" << std::endl;
+  std::cout << "  -src_dist <value>      Apparent source distance from z=0 (> thickness; 0 = collimated)" << std::endl;
   std::cout << "  -trg_width <value>     Projected target pattern width (default: same as -mesh_width)" << std::endl;
   std::cout << "  -trg_height <value>    Projected target pattern height (default: same as -mesh_height)" << std::endl;
   std::cout << "  -trg_off_x <value>     Target pattern X offset on screen (default: 0.0)" << std::endl;
@@ -75,6 +78,7 @@ void output_usage()
   std::cout << "  -outer_itr <value>     Outer normal-integration iterations (default: 10)" << std::endl;
   std::cout << "  -center_xy             Center OBJ X/Y on (0,0) optical axis (recommended for Zemax)" << std::endl;
   std::cout << "  -stl_output <path>     Also export watertight binary STL (for Zemax Non-Sequential CAD)" << std::endl;
+  std::cout << "  -detector <prefix>     Predict flux from STL; write PNG, CSV, JSON, error map and optional source rays" << std::endl;
   std::cout << "  -zemax_dat <path>      Also export Zemax Grid Sag .DAT (units: mm, Sequential Mode)" << std::endl;
   std::cout << std::endl;
 
@@ -132,8 +136,8 @@ void output_usage()
   std::cout << "\033[1;35m" << "NOTES:" << "\033[0m" << std::endl;
   std::cout << "  * Images must be square (same width and height)" << std::endl;
   std::cout << "  * Higher resolution (-res) gives more detail but takes longer" << std::endl;
-  std::cout << "  * The lens uses refractive index 1.55 (typical plastic/glass)" << std::endl;
-  std::cout << "  * Processing involves 10 outer iterations for optimal results" << std::endl;
+  std::cout << "  * Default refractive index is 1.55 (typical plastic/glass)" << std::endl;
+  std::cout << "  * The detector is at +f from minimum exit sag; light travels along +Z" << std::endl;
   std::cout << "  * Procedural patterns are useful for testing - try :8:256: for circles" << std::endl;
   std::cout << "  * Output path can be full filename or directory (defaults to 'output.obj')" << std::endl;
   std::cout << std::endl;
@@ -150,7 +154,7 @@ struct CLIopts : CLI_OTSolverOptions
 
   bool inv_mode;
 
-  uint resolution;
+  int resolution;
 
   double focal_l;
   double thickness;
@@ -166,7 +170,7 @@ struct CLIopts : CLI_OTSolverOptions
   double trg_off_y;
   int outer_itr;
   bool center_xy;
-  std::string stl_output;
+  std::string stl_output, detector;
   std::string zemax_dat;
   LensShape shape;
 
@@ -225,6 +229,10 @@ struct CLIopts : CLI_OTSolverOptions
     if(args.getCmdOption("-stl_output", value))
       stl_output = value[0];
 
+    if(args.getCmdOption("-detector", value)) {
+      detector = value[0];
+      if (stl_output.empty()) throw std::invalid_argument("-detector requires -stl_output");
+    }
     if(args.getCmdOption("-zemax_dat", value))
       zemax_dat = value[0];
 
@@ -294,6 +302,14 @@ struct CLIopts : CLI_OTSolverOptions
       return false;
     }
 
+    for (double value : {mesh_width, mesh_height, thickness, focal_l, ior, src_dist, wavelength_nm,
+                         trg_width, trg_height, trg_off_x, trg_off_y, solver_opt.max_ratio, solver_opt.threshold}) {
+      if (!std::isfinite(value)) throw std::invalid_argument("Non-finite optical parameter");
+    }
+    if (src_dist > 0 && src_dist <= thickness)
+      throw std::invalid_argument("Point source distance must exceed the entrance thickness");
+    if (wavelength_nm <= 0 || solver_opt.max_ratio <= 1 || solver_opt.max_iter < 1 || solver_opt.threshold <= 0)
+      throw std::invalid_argument("Invalid wavelength, contrast ratio or transport solver settings");
     if (ior <= 1.0 || ior >= 5.0 || src_dist < 0.0 || outer_itr < 1 || trg_width <= 0.0 || trg_height <= 0.0) {
       std::cerr << "Invalid optical parameters: ior must be in (1, 5), src_dist >= 0, outer_itr >= 1." << std::endl;
       return false;
@@ -552,153 +568,70 @@ TransportMap runOptimalTransport(MatrixXd &density, CLIopts &opts) {
   return tmap_src;
 }
 
-void applyTransportMapping(TransportMap &tmap_src, TransportMap &tmap_trg, MatrixXd &density_trg, std::vector<Eigen::Vector2d> &vertex_positions) {
-  Surface_mesh map_uv = tmap_src.fwd_mesh();
-  Surface_mesh map_orig = tmap_src.origin_mesh();
-
-  apply_inverse_map(tmap_trg, map_uv.points(), 3);
-
-  auto originMeshPtr = std::make_shared<surface_mesh::Surface_mesh>(map_uv);
-  auto fwdMeshPtr = std::make_shared<surface_mesh::Surface_mesh>(map_orig);
-  auto densityPtr = std::make_shared<Eigen::VectorXd>(density_trg);
-
-  TransportMap transport(originMeshPtr, fwdMeshPtr, densityPtr);
-
-  apply_inverse_map(transport, vertex_positions, 3);
+// OT face(x,y) is stored at x*N+y. Eigen is column-major and CImg input
+// is (column,row). Both physical XY axes are negated by the solid exporter:
+// +X is right and +Y is up, so image row 0 corresponds to internal y=0.
+static MatrixXd opticalDensity(const MatrixXd &image) {
+  if (image.rows() < 8 || !image.allFinite() || image.minCoeff() < 0 || image.maxCoeff() <= 0)
+    throw std::invalid_argument("Images must be at least 8x8 with finite nonnegative intensity and positive power");
+  return image.transpose().rowwise().reverse();
 }
 
-//compute the desired normals
-std::vector<std::vector<double>> fresnelMapping(
-  std::vector<std::vector<double>> &vertices,
-  std::vector<std::vector<double>> &target_pts,
-  double refractive_index,
-  bool use_point_src,
-  const std::vector<double> &pointLightPosition
-) {
-    std::vector<std::vector<double>> desiredNormals;
-    desiredNormals.reserve(vertices.size());
-
-    bool use_reflective_caustics = false;
-
-    for(size_t i = 0; i < vertices.size(); i++) {
-        std::vector<double> incidentLight(3);
-        std::vector<double> transmitted = {
-            target_pts[i][0] - vertices[i][0],
-            target_pts[i][1] - vertices[i][1],
-            target_pts[i][2] - vertices[i][2]
-        };
-
-        if (use_point_src) {
-            incidentLight[0] = vertices[i][0] - pointLightPosition[0];
-            incidentLight[1] = vertices[i][1] - pointLightPosition[1];
-            incidentLight[2] = vertices[i][2] - pointLightPosition[2];
-        } else {
-            incidentLight[0] = 0;
-            incidentLight[1] = 0;
-            incidentLight[2] = -1;
-        }
-
-        transmitted = normalize_vec(transmitted);
-        incidentLight = normalize_vec(incidentLight);
-
-        std::vector<double> normal(3);
-        if (use_reflective_caustics) {
-            normal[0] = ((transmitted[0]) + incidentLight[0]) * 1.0f;
-            normal[1] = ((transmitted[1]) + incidentLight[1]) * 1.0f;
-            normal[2] = ((transmitted[2]) + incidentLight[2]) * 1.0f;
-        } else {
-            normal[0] = ((transmitted[0]) - (incidentLight[0]) * refractive_index) * -1.0f;
-            normal[1] = ((transmitted[1]) - (incidentLight[1]) * refractive_index) * -1.0f;
-            normal[2] = ((transmitted[2]) - (incidentLight[2]) * refractive_index) * -1.0f;
-        }
-
-        normal = normalize_vec(normal);
-
-        desiredNormals.push_back(normal);
+static MatrixXd diskDensity(int size, const MatrixXd *image) {
+  MatrixXd density(size, size);
+  for (int x = 0; x < size; ++x) {
+    const double u = (2.*x + 1.) / size - 1.;
+    for (int y = 0; y < size; ++y) {
+      const double v = (2.*y + 1.) / size - 1.;
+      const double a = std::sqrt(1. - 0.5*v*v), b = std::sqrt(1. - 0.5*u*u);
+      const double jac = (1. - 0.5*(u*u+v*v)) / (a*b);
+      if (image) {
+        const int nx = int(image->cols()), ny = int(image->rows());
+        density(y,x) = jac * (*image)(std::min(ny-1, int((1.+v*b)*ny/2)),
+                                      std::min(nx-1, int((1.+u*a)*nx/2)));
+      } else density(y,x) = jac;
     }
-
-    return desiredNormals;
+  }
+  return density;
 }
 
-Eigen::MatrixXd rotate90ClockwiseAndFlipX(const Eigen::MatrixXd& mat) {
-    int rows = static_cast<int>(mat.rows());
-    int cols = static_cast<int>(mat.cols());
-
-    Eigen::MatrixXd rotated(cols, rows);  // New matrix with swapped dimensions
-
-    // 90-degree clockwise rotation + X flip using a loop
-    for (int i = 0; i < rows; ++i) {
-        for (int j = 0; j < cols; ++j) {
-            rotated(j, rows - 1 - i) = mat(i, j);
-        }
+// A flat triangle refracts a bundle, not just its vertices. Sample at the
+// centroid, without the old 1/res inset that cropped the edges of the image.
+static std::vector<Vector2d> aimFacets(const Mesh &mesh, const MatrixXd &target,
+                                       const MatrixXd &source, CLIopts &opts) {
+  std::vector<Vector2d> goals;
+  goals.reserve(mesh.triangles.size());
+  for (const auto &tri : mesh.triangles) {
+    Vector2d p = Vector2d::Zero();
+    for (unsigned int i : tri) p += Vector2d(i % mesh.res_x, i / mesh.res_x);
+    goals.push_back(p / (3. * (mesh.res_x-1)));
+  }
+  MatrixXd dst = opticalDensity(target);
+  if (!opts.uniform_src || opts.shape == LensShape::Circle) {
+    MatrixXd src;
+    if (!opts.uniform_src) src = opticalDensity(source);
+    if (opts.shape == LensShape::Circle)
+      src = diskDensity(int(std::max(dst.rows(), src.rows())), opts.uniform_src ? nullptr : &src);
+    auto forward = runOptimalTransport(src, opts);
+    forward.init_forward();
+    for (auto &p : goals) {
+      p = forward.fwd(p);
+      if (!p.allFinite()) throw std::runtime_error("Source transport map query failed");
     }
-
-    return rotated;
+  }
+  auto dest = runOptimalTransport(dst, opts);
+  dest.init_inverse();
+  const Vector2d offset(opts.trg_off_x, opts.trg_off_y);
+  const Vector2d screen(opts.trg_width, opts.trg_height);
+  for (auto &p : goals) {
+    p = dest.inv(p);
+    if (!p.allFinite()) throw std::runtime_error("Inverse transport map query failed; try a lower contrast ratio");
+    p = (offset + (Vector2d::Constant(0.5)-p).cwiseProduct(screen)) / std::max(opts.mesh_width,opts.mesh_height);
+  }
+  return goals;
 }
 
-Eigen::MatrixXd scaleAndTranslate(const Eigen::MatrixXd& mat, double newMin, double newMax) {
-    double oldMin = mat.minCoeff();  // Find the minimum value in the matrix
-    double oldMax = mat.maxCoeff();  // Find the maximum value in the matrix
-
-    if (oldMin == oldMax) {  // Avoid division by zero if all elements are the same
-        return Eigen::MatrixXd::Constant(mat.rows(), mat.cols(), newMin);
-    }
-
-    // Apply the scaling formula: newValue = newMin + (oldValue - oldMin) * (newMax - newMin) / (oldMax - oldMin)
-    Eigen::MatrixXd scaled = (mat.array() - oldMin) * (newMax - newMin) / (oldMax - oldMin) + newMin;
-
-    return scaled;
-}
-
-static double sampleBilinear(const Eigen::MatrixXd& mat, double u, double v) {
-    const int rows = static_cast<int>(mat.rows());
-    const int cols = static_cast<int>(mat.cols());
-    double r = std::max(0.0, std::min(1.0, u)) * (rows - 1);
-    double c = std::max(0.0, std::min(1.0, v)) * (cols - 1);
-    int r0 = static_cast<int>(std::floor(r));
-    int c0 = static_cast<int>(std::floor(c));
-    int r1 = std::min(rows - 1, r0 + 1);
-    int c1 = std::min(cols - 1, c0 + 1);
-    double fr = r - r0;
-    double fc = c - c0;
-    double v00 = mat(r0, c0);
-    double v10 = mat(r1, c0);
-    double v01 = mat(r0, c1);
-    double v11 = mat(r1, c1);
-    return (1.0 - fr) * ((1.0 - fc) * v00 + fc * v01)
-         + fr * ((1.0 - fc) * v10 + fc * v11);
-}
-
-// Compute the source density on the unit square parameter domain corresponding to
-// the elliptical grid mapping onto the unit disk (so uniform illumination on the
-// circular/elliptical lens conserves energy during ray tracing).
-static Eigen::MatrixXd buildDiskSourceDensity(int rows, int cols, const Eigen::MatrixXd* rotated_src) {
-    Eigen::MatrixXd density(rows, cols);
-    for (int i = 0; i < rows; ++i) {
-        double u = (i + 0.5) / static_cast<double>(rows);
-        double sx = 2.0 * u - 1.0;
-        double sx2 = sx * sx;
-        for (int j = 0; j < cols; ++j) {
-            double v = (j + 0.5) / static_cast<double>(cols);
-            double sy = 2.0 * v - 1.0;
-            double sy2 = sy * sy;
-            double denom = std::sqrt(std::max(1e-6, (1.0 - 0.5 * sx2) * (1.0 - 0.5 * sy2)));
-            double detJ = std::max(1e-3, (1.0 - 0.5 * (sx2 + sy2)) / denom);
-            double intensity = 1.0;
-            if (rotated_src) {
-                double dx = sx * std::sqrt(std::max(0.0, 1.0 - 0.5 * sy2));
-                double dy = sy * std::sqrt(std::max(0.0, 1.0 - 0.5 * sx2));
-                double du = 0.5 * (dx + 1.0);
-                double dv = 0.5 * (dy + 1.0);
-                intensity = std::max(0.0, sampleBilinear(*rotated_src, du, dv));
-            }
-            density(i, j) = intensity * detJ;
-        }
-    }
-    return scaleAndTranslate(density, 0.0, 1.0);
-}
-
-int main(int argc, char** argv)
+int main(int argc, char** argv) try
 {
   setlocale(LC_ALL,"C");
 
@@ -708,8 +641,6 @@ int main(int argc, char** argv)
   MatrixXd density_src;
   MatrixXd density_trg;
 
-  std::vector<Eigen::Vector2d> vertex_positions;
-  normal_integration normal_int;
 
   if(input.cmdOptionExists("-help") || input.cmdOptionExists("-h")){
     output_usage();
@@ -739,128 +670,11 @@ int main(int argc, char** argv)
     exit(EXIT_FAILURE);
   }
 
-  // Solve OT and normal integration in normalized unit scale (max(W,H) = 1.0)
-  // because Ceres regularization weight EREG_WEIGHT scales linearly with z.
-  // Snell's law is strictly scale-invariant, so scaling (x,y,z) back by `scale`
-  // after solving preserves every surface normal exactly for ANY lens size (e.g. 50 mm).
   const double solve_scale = std::max(opts.mesh_width, opts.mesh_height);
-  const double w_norm = opts.mesh_width / solve_scale;
-  const double h_norm = opts.mesh_height / solve_scale;
-  const double f_norm = opts.focal_l / solve_scale;
-  const double src_dist_norm = opts.src_dist / solve_scale;
-  const double trg_w_norm = opts.trg_width / solve_scale;
-  const double trg_h_norm = opts.trg_height / solve_scale;
-  const double trg_ox_norm = opts.trg_off_x / solve_scale;
-  const double trg_oy_norm = opts.trg_off_y / solve_scale;
-
-  // create triangle mesh in normalized unit coordinates with requested shape
-  Mesh mesh(w_norm, h_norm, opts.resolution, opts.resolution, opts.shape);
-
-  // precompute triangle connectivity information
-  mesh.build_vertex_to_triangles();
-
-  // initialize normal integrator
-  normal_int.initialize_data(mesh);
-  
-  //export_triangles_to_svg(mesh.source_points, mesh.triangles, 1, 1, opts.resolution, opts.resolution, "../triangles.svg", 0.5);
-  //export_grid_to_svg(mesh.source_points, 1, 1, opts.resolution, opts.resolution, "../grid.svg", 0.5);
-
-  // Build normalized [margin, 1-margin]^2 parameter coordinates for the OT solver
-  // while keeping mesh.source_points at the exact physical lens dimensions.
-  const double ot_margin = 1.0 / static_cast<double>(opts.resolution);
-  vertex_positions.reserve(mesh.source_points.size());
-  for (int i = 0; i < opts.resolution; ++i) {
-    double v = static_cast<double>(i) / static_cast<double>(opts.resolution - 1);
-    double tv = ot_margin + v * (1.0 - 2.0 * ot_margin);
-    for (int j = 0; j < opts.resolution; ++j) {
-      double u = static_cast<double>(j) / static_cast<double>(opts.resolution - 1);
-      double tu = ot_margin + u * (1.0 - 2.0 * ot_margin);
-      vertex_positions.push_back(Eigen::Vector2d(tu, tv));
-    }
-  }
-
-  // Rotate target matrix with an additional X flip and normalize to [0, 1]
-  Eigen::MatrixXd rotated_trg = rotate90ClockwiseAndFlipX(density_trg);
-  rotated_trg = scaleAndTranslate(rotated_trg, 0.0, 1.0);
-
-  if (!opts.uniform_src) {
-    Eigen::MatrixXd rotated_src = rotate90ClockwiseAndFlipX(density_src);
-    rotated_src = scaleAndTranslate(rotated_src, 0.0, 1.0);
-
-    if (opts.shape == LensShape::Circle) {
-      rotated_src = buildDiskSourceDensity(
-          static_cast<int>(rotated_trg.rows()),
-          static_cast<int>(rotated_trg.cols()),
-          &rotated_src);
-    }
-
-    // Pass the properly rotated images to the optimal transport solver
-    TransportMap tmap_src = runOptimalTransport(rotated_src, opts); // computes T(v->1)
-    TransportMap tmap_trg = runOptimalTransport(rotated_trg, opts); // computes T(u->1)
-    
-    // this moves the points along T(v->u)
-    applyTransportMapping(tmap_src, tmap_trg, density_trg, vertex_positions);
-  } else if (opts.shape == LensShape::Circle) {
-    // Account for the elliptical grid Jacobian so uniform light on the circular
-    // lens conserves flux onto the target image.
-    Eigen::MatrixXd disk_src = buildDiskSourceDensity(
-        static_cast<int>(rotated_trg.rows()),
-        static_cast<int>(rotated_trg.cols()),
-        nullptr);
-
-    TransportMap tmap_src = runOptimalTransport(disk_src, opts);    // computes T(disk->1)
-    TransportMap tmap_trg = runOptimalTransport(rotated_trg, opts); // computes T(u->1)
-
-    applyTransportMapping(tmap_src, tmap_trg, density_trg, vertex_positions);
-  } else {
-    // Pass the properly rotated image to the optimal transport solver
-    TransportMap tmap_trg = runOptimalTransport(rotated_trg, opts); // computes T(u->1)
-
-    // this moves the points along T(1->u)
-    apply_inverse_map(tmap_trg, vertex_positions, 3);
-  }
-
-  // turn the moved normalized 2d coordinates into normalized 3d target points
-  // centered on the lens optical axis (with optional user offset)
-  const double cx = w_norm * 0.5 + trg_ox_norm;
-  const double cy = h_norm * 0.5 + trg_oy_norm;
-  std::vector<std::vector<double>> trg_pts;
-  trg_pts.reserve(mesh.source_points.size());
-  for (size_t i = 0; i < mesh.source_points.size(); i++)
-  {
-    std::vector<double> point = {
-      cx + (vertex_positions[i].x() - 0.5) * trg_w_norm,
-      cy + (vertex_positions[i].y() - 0.5) * trg_h_norm,
-      0.0
-    };
-    trg_pts.push_back(point);
-  }
-
-  // trg_pts now contains a point cloud where each 3d point is the target point of each light ray exiting the vertices of the mesh
-
-  //export_grid_to_svg(trg_pts, 1, 0.5, opts.resolution, opts.resolution, "../grid.svg", 0.5);
-
-  std::vector<std::vector<double>> desired_normals;
-
-  // here we apply some transformations to the target points
-
-  // scaling will make the resulting image larger or smaller than the lens itself
-  //scalePoints(trg_pts, {8, 8, 0}, {0.5, 0.5, 0});
-
-  // rotation is for example if you want to project an image on an angled surface relative to the lens
-  rotatePoints(trg_pts, {0, 0, 0});
-
-  // here we translate the points to the normalized focal plane
-  translatePoints(trg_pts, {0, 0, -f_norm});
-
-  // refractive index and optical parameters
+  Mesh mesh(opts.mesh_width / solve_scale, opts.mesh_height / solve_scale,
+            opts.resolution, opts.resolution, opts.shape);
+  const auto goals = aimFacets(mesh, density_trg, density_src, opts);
   const double r = opts.ior;
-  const bool use_point_src = (opts.src_dist > 0.0);
-  const std::vector<double> point_light_pos = {
-    w_norm * 0.5,
-    h_norm * 0.5,
-    src_dist_norm
-  };
   const double aperture = std::min(opts.mesh_width, opts.mesh_height);
   const double fnum = (aperture > 0.0) ? (opts.focal_l / aperture) : 0.0;
   std::cout << "OPTICS: shape=" << (opts.shape == LensShape::Circle ? "circle" : "rect")
@@ -876,31 +690,9 @@ int main(int argc, char** argv)
             << " offset=(" << opts.trg_off_x << "," << opts.trg_off_y << ") mm"
             << " outer_itr=" << opts.outer_itr << std::endl;
 
-  // precompute laplacians for the regularization of the normal integration
-  mesh.calculate_vertex_laplacians();
-
-  // we perform multiple outer iterations because when the caustic surface changes shape, so do the desired normals of the surface
-  for (int i=0; i<opts.outer_itr; i++)
-  {
-      // compute the max z of the caustic surface
-      double max_z = -1e18;
-      for (size_t j = 0; j < mesh.source_points.size(); j++) {
-        if (max_z < mesh.source_points[j][2]) {
-          max_z = mesh.source_points[j][2];
-        }
-      }
-
-      // snap the points so that the max z is 0 each outer iteration
-      for (size_t j = 0; j < mesh.source_points.size(); j++) {
-          mesh.source_points[j][2] -= max_z;
-      }
-
-      // given the final target points, we compute the vertex normal that steers light towards the target points
-      std::vector<std::vector<double>> normals = fresnelMapping(mesh.source_points, trg_pts, r, use_point_src, point_light_pos);
-
-      // solve the mesh surface to align with the calculated target normals
-      normal_int.perform_normal_integration(mesh, normals);
-  }
+  optics::FacetFit(mesh).solve(mesh, goals, opts.focal_l / solve_scale,
+                              opts.thickness / solve_scale, opts.src_dist / solve_scale,
+                              r, opts.outer_itr);
 
   // Scale solved unit-scale surface back to exact physical dimensions (mm).
   // Preserves every surface normal to full floating-point precision.
@@ -926,8 +718,19 @@ int main(int argc, char** argv)
     std::cout << "Exported Zemax-compatible binary STL: " << opts.stl_output << std::endl;
   }
 
+  if (!opts.detector.empty()) {
+    if (density_trg.rows() > 2048) throw std::invalid_argument("Detector prediction supports at most 2048 pixels per side");
+    optics::predict(opts.stl_output, opts.detector,
+                    {opts.trg_width, opts.trg_height, opts.trg_off_x, opts.trg_off_y, opts.focal_l,
+                     opts.ior, opts.thickness, opts.src_dist}, opts.mesh_width, opts.mesh_height,
+                    density_trg, density_src);
+  }
   if (!opts.zemax_dat.empty()) {
     mesh.save_zemax_grid_sag(opts.zemax_dat, opts.thickness, opts.focal_l, opts.ior, 0);
     std::cout << "Exported Zemax Grid Sag DAT (mm): " << opts.zemax_dat << std::endl;
   }
+  return EXIT_SUCCESS;
+} catch (const std::exception &error) {
+  std::cerr << "Error: " << error.what() << std::endl;
+  return EXIT_FAILURE;
 }

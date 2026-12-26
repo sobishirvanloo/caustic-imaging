@@ -10,14 +10,14 @@ This repository is an early open source prototype with significant limitations. 
 ![ring simulation](data/ring_sim.png)
 
 ```
-./caustic_design -res 512 -focal_l 1.5 -thickness 0.2 -width 1 -in_trg ../data/ring.png
+./caustic_design -res 512 -focal_l 1.5 -thickness 0.2 -mesh_width 1 -in_trg ../data/ring.png
 ```
 
 #### Einstein:
 ![einstein simulation](data/einstein_sim.png)
 
 ```
-./caustic_design -res 512 -focal_l 1.5 -thickness 0.3 -width 1 -in_trg ../data/einstein.png
+./caustic_design -res 512 -focal_l 1.5 -thickness 0.3 -mesh_width 1 -in_trg ../data/einstein.png
 ```
 
 ## Desktop GUI
@@ -31,7 +31,7 @@ Run the command of one of the examples with the image locations properly filled 
 ## Build from source
 
 This code uses [Eigen](https://eigen.tuxfamily.org), Surface_mesh, and CImg that are already included in the repo/archive.
-The only libraries you need to install are [Ceres Solver](http://ceres-solver.org/) for the normal integration and libpng/libjpg for image IO.
+The only libraries you need to install are Eigen for the sparse facet fit and libpng/libjpg for image IO.
 
 It is however highly recommended to install [SuiteSparse/Cholmod](http://faculty.cse.tamu.edu/davis/suitesparse.html) for higher performance.
 
@@ -44,9 +44,9 @@ $ cd vcpkg
 $ .\bootstrap-vcpkg.bat
 ```
 
-Install Ceres solver and its dependencies:
+Install Eigen:
 ```bash
-$ ./vcpkg.exe install ceres[core] --triplet x64-windows-static
+$ ./vcpkg.exe install eigen3 --triplet x64-windows-static
 ```
 
 Install libpng
@@ -66,7 +66,7 @@ $ mkdir build
 $ cd build
 $ cmake .. -DCMAKE_TOOLCHAIN_FILE=C:\vcpkg\scripts\buildsystems\vcpkg.cmake -DVCPKG_TARGET_TRIPLET=x64-windows-static -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DCMAKE_BUILD_TYPE=Release
 $ cmake --build . --config Release
-$ ./Release/caustic_design.exe -res 512 -focal_l 1.5 -thickness 0.3 -width 1 -in_trg ../data/einstein.png
+$ ./Release/caustic_design.exe -res 512 -focal_l 1.5 -thickness 0.3 -mesh_width 1 -in_trg ../data/einstein.png
 ````
 
 ## How does it work
@@ -82,7 +82,7 @@ The usage of optimal transport is not just to reduce surface variations. It is a
 ### 2. Shaping the surface to steer the light
 Once we have the transport map, the next step is to figure out the exact geometry of the lens surface. For each vertex on the surface, we use the OT map to set the x and y direction of the outgoing ray. The z-direction is chosen based on the focal length.
 
-These rays define how we want the surface to bend the light. Using inverse Snell’s law, we compute the target surface normals needed to steer the rays correctly. Finally, we use a solver (Ceres) to adjust the vertex positions on the lens surface so that the computed normals match the target ones. This is called normal integration and can be thought of as approximating the inverse gradient of the vertex normals.
+These rays define how we want the surface to bend the light. Using inverse Snell’s law, we compute the target surface normals needed to steer the rays correctly. Finally, we use an Eigen sparse solver to adjust vertex heights on the lens surface so that the computed normals match the target ones. This is called normal integration and can be thought of as approximating the inverse gradient of the vertex normals.
 
 ## License
 

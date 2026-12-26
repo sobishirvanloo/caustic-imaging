@@ -91,8 +91,8 @@ Eigen::Vector2d TransportMap::inv_impl(const Eigen::Vector2d& p_in,bool fast_mod
         if(density(hits[k].face_id.idx()) > best_area)
         {
           f = hits[k].face_id;
-          w = hits[0].bary_coord;
-          best_area = density(hits[k].face_id.idx())>best_area;
+          w = hits[k].bary_coord;
+          best_area = density(f.idx());
         }
       }
     }
@@ -131,7 +131,7 @@ Eigen::Vector2d TransportMap::fwd_impl(const Eigen::Vector2d& p_in,bool fast_mod
     m_bvh_inv->query_all(p,hits);
     if(hits.size()==0)
     {
-      std::cerr << "Error: no face found. " << p.transpose() << "\n";
+      return Vector2d::Constant(std::numeric_limits<double>::quiet_NaN());
     }
 
     Surface_mesh::Face f = hits[0].face_id;
@@ -145,8 +145,8 @@ Eigen::Vector2d TransportMap::fwd_impl(const Eigen::Vector2d& p_in,bool fast_mod
         if(density(hits[k].face_id.idx()) > best_area)
         {
           f = hits[k].face_id;
-          w = hits[0].bary_coord;
-          best_area = density(hits[k].face_id.idx())>best_area;
+          w = hits[k].bary_coord;
+          best_area = density(f.idx());
         }
       }
     }

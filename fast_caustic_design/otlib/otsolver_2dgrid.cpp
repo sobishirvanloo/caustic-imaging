@@ -17,6 +17,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 #include "otsolver_2dgrid.h"
+#include <stdexcept>
 #include "details/nested_dissection.h"
 #include "utils/mesh_utils.h"
 #include "utils/BenchTimer.h"
@@ -50,17 +51,17 @@ adjust_density(VectorXd& density, double max_ratio)
 {
   assert(density.size() == m_pb_size);
 
-  // normalise the target so that the integral of density is 1
-  double I = density.sum()*m_element_area;
-  density /= I;
-
-  // adjust target ratio
-  double density_ratio = std::min(max_ratio,
-                                 density.maxCoeff()/density.minCoeff());
-  double beta = std::max(0. ,
-                        (density_ratio*density.minCoeff() - density.maxCoeff())/(1.-density_ratio));
-
-  density = (density.array() + beta) / (1.+beta);
+  const double mean = density.mean();
+  if (!density.allFinite() || density.minCoeff() < 0 || !(mean > 0) || !(max_ratio > 1))
+    throw std::invalid_argument("Density must have finite positive power and contrast ratio > 1.");
+  density /= mean;
+  // A DC offset is only needed if the requested contrast cap is exceeded.
+  // Never divide by zero for uniform targets or clipped black pixels.
+  const double peak = density.maxCoeff(), floor = density.minCoeff();
+  if (floor < peak / max_ratio) {
+    const double beta = (peak / max_ratio - floor) / (1. - 1. / max_ratio);
+    density = (density.array() + beta) / (1. + beta);
+  }
 
   if(m_verbose_level >= 2){
     std::cout << "[density]" << std::endl;
@@ -229,9 +230,9 @@ GridBasedTransportSolver::solve(ConstRefVector in_density, SolverOptions opt)
   if(m_verbose_level >= 1) {
     std::cout << " Solution:\n";
     std::cout << "  - timings: [" << "solve("
-              << t_linearsolve_sum/double(it) << ") + beta("
-              << t_beta_sum/double(it) << ") + linesearch("
-              << t_linesearch_sum/double(it) << ")] * iters(" << it << ") = " << /*t_linearsolve_sum+t_linesearch_sum+t_beta_sum == */ timer.total(REAL_TIMER) << "s\n";
+              << t_linearsolve_sum/double(std::max(1, it)) << ") + beta("
+              << t_beta_sum/double(std::max(1, it)) << ") + linesearch("
+              << t_linesearch_sum/double(std::max(1, it)) << ")] * iters(" << it << ") = " << /*t_linearsolve_sum+t_linesearch_sum+t_beta_sum == */ timer.total(REAL_TIMER) << "s\n";
     std::cout << "  - error L2=" << residual
               <<      "   Linf=" << rkp1.array().maxCoeff()/m_element_area << "\n";
   }

@@ -29,17 +29,16 @@ bool prepareImage(const QString &path, int maxSide, const QString &destination, 
         QPainter painter(&gray);
         painter.drawImage(0, 0, image);
     }
-    int minimum = 255, maximum = 0;
+    int maximum = 0;
     for (int y = 0; y < side; ++y) {
         auto *pixels = reinterpret_cast<QRgb *>(gray.scanLine(y));
         for (int x = 0; x < side; ++x) {
             const int value = qBound(0, qRound(0.2126 * qRed(pixels[x]) + 0.7152 * qGreen(pixels[x]) + 0.0722 * qBlue(pixels[x])), 255);
-            minimum = qMin(minimum, value);
             maximum = qMax(maximum, value);
             pixels[x] = qRgb(value, value, value);
         }
     }
-    if (minimum == maximum) return fail(QStringLiteral("A completely uniform image cannot be used by this solver."));
+    if (maximum == 0) return fail(QStringLiteral("An all-black image has zero optical power."));
     QImageWriter writer(destination, "png");
     if (!writer.write(gray)) return fail(QStringLiteral("Could not save the prepared image: %1").arg(writer.errorString()));
     return true;
@@ -69,6 +68,7 @@ QStringList solverArguments(const DesignSettings &settings, const QString &targe
     if (settings.centerXY) args << QStringLiteral("-center_xy");
     if (!settings.stlOutput.isEmpty()) args << QStringLiteral("-stl_output") << settings.stlOutput;
     if (!settings.zemaxDatOutput.isEmpty()) args << QStringLiteral("-zemax_dat") << settings.zemaxDatOutput;
+    if (!settings.detectorPrefix.isEmpty()) args << QStringLiteral("-detector") << settings.detectorPrefix;
     if (!source.isEmpty()) args << QStringLiteral("-in_src") << source;
     return args;
 }

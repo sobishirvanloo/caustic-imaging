@@ -16,6 +16,8 @@
 #include <QHBoxLayout>
 #include <QImageReader>
 #include <QKeySequence>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
@@ -189,6 +191,16 @@ MainWindow::MainWindow(const QString &solverPath, const QString &runsRoot,
     statsRow->addWidget(makeStatCard(QStringLiteral("Material"), &statMaterial_), 1);
     wsLayout->addLayout(statsRow);
 
+    previewMode_ = new QComboBox;
+    previewMode_->setObjectName(QStringLiteral("previewMode"));
+    previewMode_->addItems({QStringLiteral("Target"), QStringLiteral("Predicted detector (STL, not Zemax)"),
+                            QStringLiteral("Absolute error (normalized flux)")});
+    previewMode_->setEnabled(false);
+    wsLayout->addWidget(previewMode_);
+    connect(previewMode_, &QComboBox::currentIndexChanged, this, [this](int index) {
+        const QString names[] = {"target.png", "detector.png", "detector_error.png"};
+        if (index >= 0 && index < 3) updatePreview(QDir(currentDir_).filePath(names[index]));
+    });
     preview_ = new QLabel(QStringLiteral("Choose a target image to preview it here"));
     preview_->setProperty("role", QStringLiteral("preview"));
     preview_->setAlignment(Qt::AlignCenter);
@@ -245,7 +257,7 @@ MainWindow::MainWindow(const QString &solverPath, const QString &runsRoot,
     });
 
     exportZemax_ = makeButton(QStringLiteral("Export Zemax Project"), QStringLiteral("exportZemaxButton"), QStringLiteral("primary"));
-    exportZemax_->setToolTip(QStringLiteral("Export a complete Zemax OpticStudio project folder (STL, OBJ, Grid Sag .DAT, ZPL macro, ZOS-API Python script, config JSON, and instructions)."));
+    exportZemax_->setToolTip(QStringLiteral("Export Zemax inputs (STL, OBJ, Grid Sag .DAT, ZPL macro, ZOS-API Python script, config JSON, and instructions)."));
     exportZemax_->setEnabled(false);
     actions->addWidget(exportZemax_);
     connect(exportZemax_, &QPushButton::clicked, this, [this] { exportZemaxProject(); });
@@ -311,7 +323,11 @@ MainWindow::MainWindow(const QString &solverPath, const QString &runsRoot,
     targetRow->addWidget(browse);
     targetLayout->addLayout(targetRow);
     connect(browse, &QPushButton::clicked, this, [this] { chooseImage(target_); });
-    connect(target_, &QLineEdit::textChanged, this, [this](const QString &path) { updatePreview(path); });
+    connect(target_, &QLineEdit::textChanged, this, [this](const QString &path) {
+        previewMode_->setCurrentIndex(0);
+        previewMode_->setEnabled(false);
+        updatePreview(path);
+    });
     auto *samples = new QHBoxLayout;
     auto *sampleLbl = new QLabel(QStringLiteral("Samples:"));
     sampleLbl->setProperty("role", QStringLiteral("hint"));
@@ -346,7 +362,7 @@ MainWindow::MainWindow(const QString &solverPath, const QString &runsRoot,
     sourceLayout->addLayout(sourceRow);
     connect(sourceBrowse, &QPushButton::clicked, this, [this] { chooseImage(source_); });
     connect(clearSource, &QPushButton::clicked, source_, &QLineEdit::clear);
-    auto *sourceNote = new QLabel(QStringLiteral("Optional spatial intensity mask for the light source."));
+    auto *sourceNote = new QLabel(QStringLiteral("Optional projected irradiance at the lens exit. A mask or finite source distance generates a weighted Source File."));
     sourceNote->setProperty("role", QStringLiteral("hint"));
     sourceNote->setWordWrap(true);
     sourceLayout->addWidget(sourceNote);
@@ -388,7 +404,8 @@ MainWindow::MainWindow(const QString &solverPath, const QString &runsRoot,
     resolution_ = new QSpinBox;
     resolution_->setObjectName(QStringLiteral("resolution"));
     resolution_->setRange(8, 512);
-    resolution_->setValue(64);
+    resolution_->setValue(DesignSettings{}.resolution);
+    resolution_->setToolTip(QStringLiteral("Try 2-3 mesh intervals per detector pixel. Check the predicted error after solving."));
     resolution_->setSuffix(QStringLiteral(" verts"));
     geomForm->addRow(QStringLiteral("Mesh resolution"), resolution_);
     addCollapsibleSection(sections, QStringLiteral("LENS GEOMETRY"), geomBody, false);
@@ -405,7 +422,7 @@ MainWindow::MainWindow(const QString &solverPath, const QString &runsRoot,
     focal_->setSingleStep(5.0);
     focal_->setValue(100.0);
     focal_->setSuffix(QStringLiteral(" mm"));
-    optForm->addRow(QStringLiteral("Focal length f (mm)"), focal_);
+    optForm->addRow(QStringLiteral("Detector Z from minimum sag (mm)"), focal_);
     fNumberLabel_ = new QLabel(QStringLiteral("f/2.00"));
     fNumberLabel_->setObjectName(QStringLiteral("fNumberLabel"));
     optForm->addRow(QStringLiteral("Effective f/#"), fNumberLabel_);
@@ -453,7 +470,7 @@ MainWindow::MainWindow(const QString &solverPath, const QString &runsRoot,
     srcDist_->setValue(0.0);
     srcDist_->setSuffix(QStringLiteral(" mm"));
     srcDist_->setSpecialValueText(QStringLiteral("Infinity (collimated)"));
-    optForm->addRow(QStringLiteral("Source distance (mm)"), srcDist_);
+    optForm->addRow(QStringLiteral("Apparent source distance (mm)"), srcDist_);
     addCollapsibleSection(sections, QStringLiteral("OPTICS & MATERIAL"), optBody, false);
 
     // 5. Target screen
@@ -813,6 +830,9 @@ void MainWindow::addCustomMaterial() {
 void MainWindow::startDesign() {
     if (process_->state() != QProcess::NotRunning) return;
     status_->clear();
+    previewMode_->setCurrentIndex(0);
+    previewMode_->setEnabled(false);
+    updatePreview(target_->text().trimmed());
     outputPath_.clear();
     stlPath_.clear();
     datPath_.clear();
@@ -872,6 +892,7 @@ void MainWindow::startDesign() {
     settings.contrastLimit = contrast_->value();
     settings.stlOutput = QStringLiteral("output.stl");
     settings.zemaxDatOutput = QStringLiteral("zemax_grid_sag.dat");
+    settings.detectorPrefix = QStringLiteral("detector");
     lastSettings_ = settings;
     lastAbbe_ = (matIdx >= 0 && matIdx < materials_.size()) ? materials_[matIdx].vd : 45.0;
     lastCatalog_ = (matIdx >= 0 && matIdx < materials_.size()) ? materials_[matIdx].catalog : QStringLiteral("CUSTOM");
@@ -921,7 +942,20 @@ void MainWindow::finished(int code, QProcess::ExitStatus exitStatus) {
         save_->setEnabled(true);
         saveStl_->setEnabled(!stlPath_.isEmpty());
         saveDat_->setEnabled(!datPath_.isEmpty());
-        exportZemax_->setEnabled(true);
+        const bool predicted = QFileInfo(QDir(currentDir_).filePath("detector.json")).size() > 0;
+        exportZemax_->setEnabled(!stlPath_.isEmpty() && !datPath_.isEmpty() && predicted);
+        previewMode_->setEnabled(predicted);
+        if (predicted) {
+            previewMode_->setCurrentIndex(1);
+            QFile json(QDir(currentDir_).filePath("detector.json"));
+            if (json.open(QIODevice::ReadOnly)) {
+                const auto stats = QJsonDocument::fromJson(json.readAll()).object();
+                resultPath_->setText(QStringLiteral("STL prediction: TV error %1% | captured %2% | TIR %3%\n%4")
+                    .arg(stats["totalVariation"].toDouble()*100,0,'f',2)
+                    .arg(stats["captured"].toDouble()*100,0,'f',2)
+                    .arg(stats["tir"].toDouble()*100,0,'f',2).arg(QDir::toNativeSeparators(output)));
+            }
+        }
     } else {
         QString reason;
         const auto lines = log_->toPlainText().split('\n', Qt::SkipEmptyParts);
@@ -952,11 +986,12 @@ bool MainWindow::saveModel(const QString &destination) {
 void MainWindow::exportZemaxProject() {
     if (outputPath_.isEmpty() || !QFileInfo::exists(outputPath_)) return;
     const QString folder = QFileDialog::getExistingDirectory(
-        this, QStringLiteral("Select Folder for Complete Zemax Project"),
+        this, QStringLiteral("Select Folder for Zemax Inputs (Empty Folder)"),
         QDir::homePath(), QFileDialog::ShowDirsOnly | QFileDialog::DontUseNativeDialog);
     if (folder.isEmpty()) return;
     ZemaxExportOptions opts;
     opts.settings = lastSettings_;
+    opts.weightedSource = lastSettings_.sourceDistance > 0 || QFileInfo::exists(QDir(currentDir_).filePath("source.png"));
     opts.abbeNumber = lastAbbe_;
     opts.materialCatalog = lastCatalog_;
     opts.objSourcePath = outputPath_;
@@ -969,7 +1004,7 @@ void MainWindow::exportZemaxProject() {
         QMessageBox::warning(this, QStringLiteral("Zemax export error"), err);
         return;
     }
-    status_->setText(QStringLiteral("Complete Zemax project exported."));
+    status_->setText(QStringLiteral("Zemax inputs exported. Run the builder in Windows to trace."));
     status_->setStyleSheet(QStringLiteral("color:%1; font-weight:bold;").arg(statusColor(themeMode_, QStringLiteral("success"))));
     resultPath_->setText(QStringLiteral("Zemax project: ") + QDir::toNativeSeparators(folder));
 }

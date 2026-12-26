@@ -35,7 +35,7 @@ try {
     & windeployqt --release --dir $bin (Join-Path $bin 'caustic_desktop.exe')
     if ($LASTEXITCODE -ne 0) { throw "windeployqt failed: $LASTEXITCODE" }
     $dirs = @($DependencyDirs) + @($bin) + @(Split-Path -Parent $Solver)
-    # CMake locates transitive Ceres/glog/etc DLLs, then fails if any are missing.
+    # CMake locates transitive solver DLLs, then fails if any are missing.
     & cmake "-DSOLVER_EXE=$Solver" "-DSTAGE_BIN=$bin" "-DDEP_DIRS=$($dirs -join ';')" `
         -P (Join-Path $PSScriptRoot 'package_windows_deps.cmake')
     if ($LASTEXITCODE -ne 0) { throw "Solver DLL discovery failed: $LASTEXITCODE" }

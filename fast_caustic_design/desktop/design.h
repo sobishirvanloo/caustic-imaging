@@ -2,7 +2,7 @@
 #include <QString>
 #include <QStringList>
 struct DesignSettings {
-    int resolution = 64;
+    int resolution = 257;
     double focalLength = 100.0;
     double thickness = 5.0;
     double lensWidth = 50.0;
@@ -22,6 +22,7 @@ struct DesignSettings {
     double contrastLimit = 200.0;
     QString stlOutput;
     QString zemaxDatOutput;
+    QString detectorPrefix;
 };
 bool prepareImage(const QString &path, int maxSide, const QString &destination, QString *error);
 QStringList solverArguments(const DesignSettings &settings, const QString &target,
