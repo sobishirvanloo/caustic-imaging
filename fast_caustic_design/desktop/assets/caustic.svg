@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 128 128">
+ <title>Caustic Lens Designer — focal arc</title>
+ <defs>
+  <linearGradient id="arc" x1="0" y1="0" x2="0.65" y2="1">
+   <stop stop-color="#b6fff8"/><stop offset=".48" stop-color="#39d5ec"/><stop offset="1" stop-color="#2880ff"/>
+  </linearGradient>
+ </defs>
+ <rect width="128" height="128" rx="28" fill="#071b31"/>
+ <path fill="url(#arc)" d="M104 36A48 48 0 1 0 104 92L89 82C65 107 33 92 29 64C33 36 65 21 89 46Z"/>
+ <path fill="#e4fffc" d="M79 52Q51 46 31 64Q51 82 79 76Q54 90 39 64Q54 38 79 52Z"/>
+ <path fill="#fff1c0" d="M94 45C96 60 98 62 114 64C98 66 96 68 94 83C92 68 90 66 74 64C90 62 92 60 94 45Z"/>
+</svg>

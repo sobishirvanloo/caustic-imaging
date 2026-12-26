@@ -14,6 +14,7 @@
 #include <QFormLayout>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QIcon>
 #include <QImageReader>
 #include <QKeySequence>
 #include <QJsonDocument>
@@ -121,6 +122,7 @@ MainWindow::MainWindow(const QString &solverPath, const QString &runsRoot,
     themeMode_ = (savedTheme == QStringLiteral("dark")) ? ThemeMode::Dark : ThemeMode::Light;
 
     setWindowTitle(QStringLiteral("Caustic Lens Designer"));
+    setWindowIcon(QIcon(QStringLiteral(":/assets/caustic.png")));
     setLocale(QLocale(QLocale::English, QLocale::UnitedStates));
     setMinimumSize(860, 620);
     resize(1220, 800);
@@ -146,6 +148,11 @@ MainWindow::MainWindow(const QString &solverPath, const QString &runsRoot,
     // Compact top header row
     auto *headerRow = new QHBoxLayout;
     headerRow->setSpacing(12);
+    auto *logo = new QLabel;
+    logo->setObjectName(QStringLiteral("brandLogo"));
+    logo->setFixedSize(42, 42);
+    logo->setPixmap(windowIcon().pixmap(QSize(42, 42), devicePixelRatioF()));
+    headerRow->addWidget(logo);
     auto *titleBox = new QVBoxLayout;
     titleBox->setSpacing(1);
     auto *heading = new QLabel(QStringLiteral("Caustic Lens Designer"));

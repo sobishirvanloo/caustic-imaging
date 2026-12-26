@@ -16,6 +16,7 @@
 class WindowTest : public QObject {
     Q_OBJECT
 private slots:
+    void brandingAssets();
     void interfaceIsEntirelyEnglish();
     void runsSolverAndSavesObj();
     void rejectsRectangularTargetWithoutLaunchingSolver();
@@ -23,6 +24,15 @@ private slots:
     void runsRealSolverWithDefaultsWhenAvailable();
     void reportsSolverErrorAndLogPath();
 };
+
+void WindowTest::brandingAssets() {
+    QTemporaryDir dir;
+    MainWindow window(QCoreApplication::applicationFilePath(), dir.path(), QString());
+    QVERIFY(!window.windowIcon().pixmap(32,32).isNull());
+    auto *logo = window.findChild<QLabel *>("brandLogo");
+    QVERIFY(logo && !logo->pixmap(Qt::ReturnByValue).isNull());
+    QCOMPARE(QImage(":/assets/splash.png").size(), QSize(1440,800));
+}
 
 void WindowTest::interfaceIsEntirelyEnglish() {
     QTemporaryDir dir;

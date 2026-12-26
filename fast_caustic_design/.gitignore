@@ -5,6 +5,7 @@ __pycache__/
 runs/
 CMakeUserPresets.json
 *.svg
+!desktop/assets/caustic.svg
 
 # Prerequisites
 *.d
